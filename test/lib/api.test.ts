@@ -1,6 +1,6 @@
 import { PauboxApiClient, resolveAttachments } from '../../src/lib/api';
 import { ApiError, AuthError, NetworkError, ValidationError } from '../../src/lib/errors';
-import { transportFailure } from '../helpers/fake-response';
+import { fakeResponse, transportFailure } from '../helpers/fake-response';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -69,6 +69,66 @@ describe('PauboxApiClient', () => {
       expect(body.data.message.content['text/plain']).toBe('plain');
       expect(body.data.message.content['text/html']).toBe('<b>html</b>');
       expect(body.data.message.headers.subject).toBe('Sub');
+    });
+
+    it('sends no Idempotency-Key and does not retry without one', async () => {
+      const mockFetch = jest.fn().mockResolvedValue(fakeResponse(503, 'busy'));
+      const client = new PauboxApiClient(creds, mockFetch as unknown as typeof fetch);
+      await expect(
+        client.sendEmail({ to: ['x@y.com'], from: 'a@b.com', subject: 's', text: 't' }),
+      ).rejects.toThrow(ApiError);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(mockFetch.mock.calls[0][1].headers).not.toHaveProperty('Idempotency-Key');
+    });
+
+    it('sends the key and externalId, and retries a 503 with the same key', async () => {
+      const mockFetch = jest
+        .fn()
+        .mockResolvedValueOnce(fakeResponse(503, 'busy'))
+        .mockResolvedValueOnce(fakeResponse(200, { sourceTrackingId: 'same', data: 'ok' }));
+      const client = new PauboxApiClient(creds, mockFetch as unknown as typeof fetch);
+
+      const result = await client.sendEmail(
+        { to: ['x@y.com'], from: 'a@b.com', subject: 's', text: 't', externalId: 'ghl:contact:551' },
+        { idempotencyKey: 'wf-1' },
+      );
+
+      expect(result.sourceTrackingId).toBe('same');
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+      for (const [, init] of mockFetch.mock.calls) {
+        expect(init.headers['Idempotency-Key']).toBe('wf-1');
+        expect(JSON.parse(init.body as string).data.message.externalId).toBe('ghl:contact:551');
+      }
+    });
+
+    it('tells the user to re-run with the key when a keyed send gives up', async () => {
+      const mockFetch = jest.fn().mockRejectedValue(transportFailure('ENOTFOUND'));
+      const client = new PauboxApiClient(creds, mockFetch as unknown as typeof fetch);
+      await expect(
+        client.sendEmail(
+          { to: ['x@y.com'], from: 'a@b.com', subject: 's', text: 't' },
+          { idempotencyKey: 'wf-1' },
+        ),
+      ).rejects.toMatchObject({
+        name: 'NetworkError',
+        suggestion: expect.stringContaining('--idempotency-key wf-1'),
+        requestId: expect.stringMatching(/^pbcli-/),
+      });
+    });
+
+    it('explains a 422 on a keyed send as a reused key', async () => {
+      const mockFetch = jest.fn().mockResolvedValue(
+        fakeResponse(422, {
+          errors: [{ code: 422, title: 'Unprocessable Entity', details: 'Idempotency-Key was already used with a different request' }],
+        }),
+      );
+      const client = new PauboxApiClient(creds, mockFetch as unknown as typeof fetch);
+      await expect(
+        client.sendEmail(
+          { to: ['x@y.com'], from: 'a@b.com', subject: 's', text: 't' },
+          { idempotencyKey: 'wf-1' },
+        ),
+      ).rejects.toMatchObject({ suggestion: expect.stringContaining('already used') });
     });
 
     it('throws AuthError on 401', async () => {

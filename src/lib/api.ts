@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { AuthError, ValidationError } from './errors';
+import { AuthError, NetworkError, ValidationError } from './errors';
 import { HttpClient } from './http';
 import type { FetchFn } from './http';
 import type {
@@ -21,6 +21,7 @@ import type {
   ScheduledMessageResponse,
   SendEmailOptions,
   SendEmailResponse,
+  SendRequestOptions,
 } from '../types';
 
 const MIME_TYPES: Record<string, string> = {
@@ -99,6 +100,7 @@ function buildPayload(options: SendEmailOptions): PauboxMessagePayload {
         },
         content,
         ...(options.attachments?.length ? { attachments: options.attachments } : {}),
+        ...(options.externalId ? { externalId: options.externalId } : {}),
       },
     },
   };
@@ -131,13 +133,46 @@ export class PauboxApiClient {
     return { Authorization: `Token token=${this.credentials.apiKey}` };
   }
 
-  async sendEmail(options: SendEmailOptions): Promise<SendEmailResponse> {
-    const response = await this.http.request(
-      `${this.baseUrl}/messages`,
-      { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(buildPayload(options)) },
-      { operation: 'Send email' },
-    );
-    return response.json() as Promise<SendEmailResponse>;
+  /**
+   * With an idempotency key the send is safe to replay: the API derives the
+   * message id from the key, so the HTTP layer may retry a timeout or a 503
+   * and a repeat returns the first send's tracking id instead of sending again.
+   */
+  async sendEmail(
+    options: SendEmailOptions,
+    request: SendRequestOptions = {},
+  ): Promise<SendEmailResponse> {
+    const key = request.idempotencyKey;
+    const headers = key ? { ...JSON_HEADERS, 'Idempotency-Key': key } : JSON_HEADERS;
+    try {
+      const response = await this.http.request(
+        `${this.baseUrl}/messages`,
+        { method: 'POST', headers, body: JSON.stringify(buildPayload(options)) },
+        {
+          operation: 'Send email',
+          idempotent: key !== undefined,
+          hints: key
+            ? {
+                422: 'This --idempotency-key was already used for a different message. Use a new key for a new message.',
+              }
+            : undefined,
+        },
+      );
+      return response.json() as Promise<SendEmailResponse>;
+    } catch (err) {
+      // A run that gave up may still have sent. Re-running with the same key is
+      // the safe way to find out, so say so instead of "check before retrying".
+      if (key && err instanceof NetworkError) {
+        const safe = new NetworkError(
+          err.message,
+          `Re-run with --idempotency-key ${key} to retry safely: Paubox will not send it twice.`,
+          err.code,
+        );
+        safe.requestId = err.requestId;
+        throw safe;
+      }
+      throw err;
+    }
   }
 
   async getMessageStatus(sourceTrackingId: string): Promise<MessageStatusResponse> {
