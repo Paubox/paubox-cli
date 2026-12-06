@@ -422,7 +422,7 @@ paubox feedback --dry-run --last-error "Retry still fails"   # show exactly what
 
 The message comes from the arguments, or from stdin when none are given. Prints a `pbfb-` feedback ID (`{"feedback_id": "..."}` under `--json`).
 
-**Never include PHI.** Email addresses, phone numbers, SSNs, dates, long numbers, tokens and URL query strings are redacted before anything leaves your machine, and again on the server, but names and clinical details in prose cannot be caught by pattern. `--last-error` never includes the error message itself, since it can quote recipients. Feedback goes to the same endpoint as the Paubox MCP server's `submit_feedback` tool, `https://mcp.paubox.com/api/feedback`.
+**Never include PHI.** Email addresses, phone numbers, SSNs, dates, long numbers, tokens and URL query strings are redacted before anything leaves your machine, and again on the server, but names and clinical details in prose cannot be caught by pattern. `--last-error` never includes the error message itself, since it can quote recipients. Feedback goes to the same endpoint as the Paubox MCP server's `submit_feedback` tool, `https://mcp.paubox.com/api/feedback`, which delivers it as a Paubox secure email to the team's `agent-feedback@paubox.com` inbox.
 
 ---
 
