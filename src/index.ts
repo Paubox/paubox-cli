@@ -2,6 +2,7 @@ import { Command } from 'commander';
 import { registerAuthCommands } from './commands/auth';
 import { registerConfigCommands } from './commands/config';
 import { registerDoctorCommand } from './commands/doctor';
+import { registerFeedbackCommand } from './commands/feedback';
 import { registerFormsCommands } from './commands/forms';
 import { registerReceivingCommands } from './commands/receiving';
 import { registerScheduleCommand } from './commands/schedule';
@@ -9,8 +10,9 @@ import { registerSendCommand } from './commands/send';
 import { registerStatusCommand } from './commands/status';
 import { registerWebhookCommands } from './commands/webhooks';
 import { ExitCode, PauboxError, ValidationError } from './lib/errors';
-import { setClientCommand, setTimeoutSeconds } from './lib/http';
-import { printError, printErrorJson } from './lib/output';
+import { recordLastError, suggestsFeedback } from './lib/feedback';
+import { getClientCommand, setClientCommand, setTimeoutSeconds } from './lib/http';
+import { printError, printErrorJson, printFeedbackHint } from './lib/output';
 import { readPackageVersion } from './lib/version';
 import type { OutputOptions } from './types';
 
@@ -66,6 +68,7 @@ export function createProgram(): Command {
   registerFormsCommands(program);
   registerWebhookCommands(program);
   registerDoctorCommand(program);
+  registerFeedbackCommand(program);
 
   return program;
 }
@@ -78,6 +81,9 @@ export async function run(argv: string[] = process.argv): Promise<void> {
     const json = program.opts<OutputOptions>().json === true;
 
     if (err instanceof PauboxError) {
+      const command = getClientCommand();
+      // Identifiers only, so `paubox feedback --last-error` can attach them.
+      recordLastError(command, err);
       if (json) {
         printErrorJson(err.toJson());
       } else {
@@ -86,6 +92,9 @@ export async function run(argv: string[] = process.argv): Promise<void> {
           problems: err instanceof ValidationError ? err.problems : undefined,
           requestId: err.requestId,
         });
+        if (command !== 'feedback' && suggestsFeedback(err) && program.opts<OutputOptions>().quiet !== true) {
+          printFeedbackHint();
+        }
       }
       process.exit(err.exitCode);
     }
