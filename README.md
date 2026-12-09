@@ -130,6 +130,42 @@ to@example.com         delivered  2026-01-01T12:00:00Z      opened  2026-01-01T1
 
 ---
 
+### `paubox domains`
+
+Manage the domains you send email from: add one, get the DNS records to publish, verify it, and remove it. These are the same domains as Settings → Domains in the Paubox dashboard.
+
+Adding and removing a domain need a **full-access** API key (Settings → API Keys → Add API Key → Full access, then `paubox auth login`). Listing, showing and verifying work with any Email API key, and a key limited to one domain only sees that domain.
+
+```bash
+paubox domains add mail.yourdomain.com   # prints the DKIM, SPF and DMARC records to publish
+paubox domains verify <id>               # after publishing the records
+paubox domains get <id>                  # the status of each record
+paubox domains list
+paubox domains delete <id>
+```
+
+`add` returns the domain with its records. Adding a domain that's already on the account returns it again, so it's safe to retry:
+
+```
+✓ Domain added: mail.yourdomain.com (1000560)
+
+ID:      1000560
+Name:    mail.yourdomain.com
+Status:  not_started
+...
+DKIM: not_started
+  TXT paubox._domainkey.mail.yourdomain.com
+  v=DKIM1; k=rsa; p=MIIBIjANBgkq...
+
+Publish the DKIM and SPF records at your DNS provider, then run `paubox domains verify 1000560`.
+```
+
+A domain is `not_started` until you run `verify`, then `pending` while Paubox looks for the records, then `verified`, or `failed` if they aren't found within 72 hours. `verify` returns straight away; Paubox checks within about a minute. `get` then shows each record's status, why a failing record failed (`record_not_found`, `value_mismatch`, `spf_missing_include`, `multiple_spf_records`), and what Paubox found in DNS. DMARC is recommended and never blocks verification.
+
+`delete` removes the domain and Paubox stops signing its mail at once. Domains that other Paubox products also use can't be removed here.
+
+---
+
 ### `paubox forms`
 
 Work with Paubox forms. Two commands are public and require no authentication (`forms get`, `forms submit`). All other subcommands are authenticated and require a Forms API key — a scoped API key with the `forms` scope, stored via [`paubox auth set-forms-key`](#forms-api-key).
