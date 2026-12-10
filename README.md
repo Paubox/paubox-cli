@@ -451,6 +451,59 @@ paubox config reset
 |-----|-------------|
 | `defaultFrom` | Default sender address used when `--from` is omitted |
 
+#### Your account as code: `paubox.toml`
+
+`paubox config pull`, `diff` and `push` keep your account's setup in a file in your repository, next to your code, where you and your coding agents can review and edit it like anything else. Editing a file beats clicking through the dashboard for an agent, and every change goes through a reviewable diff.
+
+```bash
+paubox config pull            # write paubox.toml (+ paubox/templates/*.hbs, paubox/forms/*.json)
+# ...edit paubox.toml...
+paubox config diff            # preview what push would change
+paubox config push            # apply it (asks first; --yes in scripts and agents)
+```
+
+`paubox.toml` covers:
+
+| Section | What push can do |
+|---------|------------------|
+| `[[domains]]` | Add sending domains; ask Paubox to recheck DNS while a domain is unverified. `[[domains.dns]]` lists the records Paubox expects you to publish: push compares them and warns when Paubox's expectations change, but DNS lives at your provider, so push never edits it. Set `verify = false` to stop the recheck. |
+| `[[webhooks]]` | Create subscriptions, change their URL, events and `enabled`. A new subscription's signing secret is printed once. |
+| `[[receiving]]` | Create receiving domains (`slug = "..."`) and mailboxes. Mailbox passwords are `password = "env(VAR_NAME)"`, read from the environment only when the mailbox is created; a literal password is rejected. |
+| `[[templates]]` | Create and update dynamic templates. Each `file` points at a `.hbs` body. |
+| `[[forms]]` | Create and update forms: title, description, recipient, `active`, vanity URL, subscription list, and the definition in the `schema` JSON file. Creating a form needs `[project] forms_customer_id`. |
+
+```toml
+version = 1
+
+[[webhooks]]
+id = "0b6f0a43-..."                       # omit for a new subscription
+url = "https://example.com/paubox"
+events = ["api_mail_log_delivered", "forms.submission.created"]
+enabled = true
+
+[[templates]]
+name = "appointment-reminder"
+file = "paubox/templates/appointment-reminder.hbs"
+```
+
+How it decides what to change:
+
+- **A section left out of the file is not managed.** Push never reads or touches it, so you can adopt one section at a time. `webhooks = []` means "manage webhooks, and there are none".
+- **Nothing is deleted by default.** Resources on the account that a managed section does not list are reported as unmanaged and kept. `push --prune` deletes them (forms are archived, not deleted), and confirms before anything that can't be undone.
+- **Push refuses to start if it would fail part-way for a reason it can see**: an id the account doesn't have, an unset `env()` variable, a new form with no customer id. If an API call still fails, push stops there and tells you which changes were applied; run `diff` to see what is left.
+- **Pull won't discard unpushed edits.** If `paubox.toml` differs from the account, pull refuses unless you pass `--force`. A refresh pulls only the sections the file already manages (`--section` to change that), and keeps the paths you chose for template and form files.
+- **Unknown keys are errors**, so a misspelt `evnets` fails loudly instead of doing nothing.
+
+| Command | Options |
+|---------|---------|
+| `config pull` | `-f, --file <path>`, `--section <name>` (repeatable), `--customer-id <id>`, `--force` |
+| `config diff` | `-f, --file <path>`, `--prune`, `--exit-code` (exit 1 on drift, for CI) |
+| `config push` | `-f, --file <path>`, `--prune`, `--dry-run`, `-y, --yes` |
+
+With `--json`, `diff` and `push` print the plan as `{changes, unmanaged, warnings, errors, skipped}`; push adds `applied` (with new ids and any signing secret). Sections whose key isn't stored are listed under `skipped`: domains, receiving and templates need the Email API key, forms need the Forms key, webhooks use either.
+
+`set`/`get`/`list`/`reset` above are unrelated local CLI settings; they never touch `paubox.toml`.
+
 ### `paubox feedback`
 
 Report a Paubox bug, a docs problem, a setup blocker or a missing feature straight to the Paubox team. Built for agents as much as people: when a command fails with something that looks like ours to fix, the CLI prints a one-line nudge, and `--last-error` attaches that failure's command name, error kind, HTTP status and request ID so nobody has to retype them. No API key is needed or sent.
