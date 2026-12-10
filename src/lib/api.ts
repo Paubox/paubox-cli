@@ -1,9 +1,10 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { AuthError, ValidationError } from './errors';
+import { AuthError, NetworkError, ValidationError } from './errors';
 import { HttpClient } from './http';
 import type { FetchFn } from './http';
 import type {
+  AddedDomain,
   AttachmentOption,
   CreateMailboxOptions,
   DataResponse,
@@ -21,6 +22,8 @@ import type {
   ScheduledMessageResponse,
   SendEmailOptions,
   SendEmailResponse,
+  SendRequestOptions,
+  SendingDomain,
 } from '../types';
 
 const MIME_TYPES: Record<string, string> = {
@@ -41,6 +44,11 @@ const MIME_TYPES: Record<string, string> = {
 
 const STALE_EMAIL_ID_HINT =
   'Received emails are identified by their Paubox email_id (a UUID); older mail-server ids no longer resolve. Run `paubox receiving emails list` to find it.';
+const DOMAIN_NOT_FOUND_HINT =
+  'Run `paubox domains list` to see the domains this API key can see.';
+const DOMAIN_FULL_ACCESS_HINT =
+  'Adding or removing a domain needs a full-access API key. Create one in the Paubox dashboard under ' +
+  'Settings → API Keys (choose Full access), then store it with `paubox auth login`.';
 const STALE_ATTACHMENT_ID_HINT =
   'Attachments are identified by their Paubox attachment id (a UUID); older blob ids no longer resolve. Run `paubox receiving emails get <emailId>` to list them.';
 
@@ -99,6 +107,7 @@ function buildPayload(options: SendEmailOptions): PauboxMessagePayload {
         },
         content,
         ...(options.attachments?.length ? { attachments: options.attachments } : {}),
+        ...(options.externalId ? { externalId: options.externalId } : {}),
       },
     },
   };
@@ -131,13 +140,46 @@ export class PauboxApiClient {
     return { Authorization: `Token token=${this.credentials.apiKey}` };
   }
 
-  async sendEmail(options: SendEmailOptions): Promise<SendEmailResponse> {
-    const response = await this.http.request(
-      `${this.baseUrl}/messages`,
-      { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(buildPayload(options)) },
-      { operation: 'Send email' },
-    );
-    return response.json() as Promise<SendEmailResponse>;
+  /**
+   * With an idempotency key the send is safe to replay: the API derives the
+   * message id from the key, so the HTTP layer may retry a timeout or a 503
+   * and a repeat returns the first send's tracking id instead of sending again.
+   */
+  async sendEmail(
+    options: SendEmailOptions,
+    request: SendRequestOptions = {},
+  ): Promise<SendEmailResponse> {
+    const key = request.idempotencyKey;
+    const headers = key ? { ...JSON_HEADERS, 'Idempotency-Key': key } : JSON_HEADERS;
+    try {
+      const response = await this.http.request(
+        `${this.baseUrl}/messages`,
+        { method: 'POST', headers, body: JSON.stringify(buildPayload(options)) },
+        {
+          operation: 'Send email',
+          idempotent: key !== undefined,
+          hints: key
+            ? {
+                422: 'This --idempotency-key was already used for a different message. Use a new key for a new message.',
+              }
+            : undefined,
+        },
+      );
+      return response.json() as Promise<SendEmailResponse>;
+    } catch (err) {
+      // A run that gave up may still have sent. Re-running with the same key is
+      // the safe way to find out, so say so instead of "check before retrying".
+      if (key && err instanceof NetworkError) {
+        const safe = new NetworkError(
+          err.message,
+          `Re-run with --idempotency-key ${key} to retry safely: Paubox will not send it twice.`,
+          err.code,
+        );
+        safe.requestId = err.requestId;
+        throw safe;
+      }
+      throw err;
+    }
   }
 
   async getMessageStatus(sourceTrackingId: string): Promise<MessageStatusResponse> {
@@ -205,6 +247,47 @@ export class PauboxApiClient {
       },
     );
     return response.json() as Promise<ScheduledMessageResponse>;
+  }
+
+  async listDomains(): Promise<DataResponse<SendingDomain[]>> {
+    const response = await this.http.request(`${this.baseUrl}/domains`, {}, { operation: 'List domains' });
+    return response.json() as Promise<DataResponse<SendingDomain[]>>;
+  }
+
+  async addDomain(name: string): Promise<AddedDomain> {
+    const response = await this.http.request(
+      `${this.baseUrl}/domains`,
+      { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ name }) },
+      { operation: 'Add domain', hints: { 403: DOMAIN_FULL_ACCESS_HINT } },
+    );
+    const body = (await response.json()) as DataResponse<SendingDomain>;
+    return { created: response.status === 201, ...body };
+  }
+
+  async getDomain(id: string): Promise<DataResponse<SendingDomain>> {
+    const response = await this.http.request(
+      `${this.baseUrl}/domains/${encodeURIComponent(id)}`,
+      {},
+      { operation: 'Get domain', hints: { 404: DOMAIN_NOT_FOUND_HINT } },
+    );
+    return response.json() as Promise<DataResponse<SendingDomain>>;
+  }
+
+  async verifyDomain(id: string): Promise<DataResponse<SendingDomain>> {
+    const response = await this.http.request(
+      `${this.baseUrl}/domains/${encodeURIComponent(id)}/verify`,
+      { method: 'POST' },
+      { operation: 'Verify domain', hints: { 404: DOMAIN_NOT_FOUND_HINT } },
+    );
+    return response.json() as Promise<DataResponse<SendingDomain>>;
+  }
+
+  async deleteDomain(id: string): Promise<void> {
+    await this.http.request(
+      `${this.baseUrl}/domains/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      { operation: 'Delete domain', hints: { 403: DOMAIN_FULL_ACCESS_HINT, 404: DOMAIN_NOT_FOUND_HINT } },
+    );
   }
 
   private receivingRequest(

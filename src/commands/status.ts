@@ -23,6 +23,8 @@ export function registerStatusCommand(program: Command): void {
         return;
       }
 
+      if (result.externalId) printInfo(`External ID: ${result.externalId}`, opts);
+
       const deliveries: MessageDelivery[] = result.data.message.message_deliveries;
       if (deliveries.length === 0) {
         printInfo('No delivery records found for this tracking ID.', opts);

@@ -52,6 +52,15 @@ describe('validateMessage', () => {
     expect(() => validateMessage({ ...valid, subject: '   ' })).toThrow(/--subject/);
   });
 
+  it('checks --idempotency-key and --external-id against the API limits', () => {
+    expect(() => validateMessage({ ...valid, idempotencyKey: 'wf-1:step-3', externalId: 'crm-42' })).not.toThrow();
+    expect(() => validateMessage({ ...valid, idempotencyKey: 'has space' })).toThrow(/--idempotency-key/);
+    expect(() => validateMessage({ ...valid, idempotencyKey: 'k'.repeat(256) })).toThrow(/--idempotency-key/);
+    expect(() => validateMessage({ ...valid, externalId: '   ' })).toThrow(/--external-id/);
+    expect(() => validateMessage({ ...valid, externalId: 'a\nb' })).toThrow(/--external-id/);
+    expect(() => validateMessage({ ...valid, externalId: 'x'.repeat(256) })).toThrow(/--external-id/);
+  });
+
   // Reporting one problem per run makes fixing a malformed command an
   // arbitrarily long loop; collect them all instead.
   it('collects every problem in one pass', () => {

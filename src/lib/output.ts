@@ -2,6 +2,15 @@ import chalk from 'chalk';
 import type { OutputOptions } from '../types';
 import { FEEDBACK_HINT } from './feedback';
 
+/**
+ * Flatten text that came from outside Paubox (email headers, DNS records)
+ * before it reaches the terminal, so control characters can't move the cursor
+ * or reorder what the user reads.
+ */
+export function oneLine(value: string | null | undefined): string {
+  return (value ?? '').replace(/\p{Cc}/gu, ' ').replace(/\p{Bidi_Control}/gu, '');
+}
+
 export function printSuccess(message: string, opts?: OutputOptions): void {
   if (opts?.quiet) return;
   if (opts?.json) return;

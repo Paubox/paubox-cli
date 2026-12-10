@@ -10,6 +10,13 @@ export interface SendEmailOptions {
   text?: string;
   html?: string;
   attachments?: AttachmentOption[];
+  /** Your own id for the recipient record (a CRM contact id). Opaque to Paubox; never PHI. */
+  externalId?: string;
+}
+
+export interface SendRequestOptions {
+  /** Sent as the `Idempotency-Key` header: a retry with the same key never sends twice. */
+  idempotencyKey?: string;
 }
 
 export interface AttachmentOption {
@@ -32,6 +39,7 @@ export interface PauboxMessagePayload {
         'text/html'?: string;
       };
       attachments?: AttachmentOption[];
+      externalId?: string;
     };
   };
 }
@@ -72,6 +80,8 @@ export interface MessageDelivery {
 
 export interface MessageStatusResponse {
   sourceTrackingId: string;
+  /** Present when the message was sent with an external id. */
+  externalId?: string;
   data: {
     message: {
       id: string;
@@ -225,6 +235,33 @@ export interface OutputOptions {
 
 export interface DataResponse<T> {
   data: T;
+}
+
+export type DomainStatus = 'not_started' | 'pending' | 'verified' | 'failed';
+
+export interface DomainDnsRecord {
+  purpose: string;
+  type: string;
+  name: string;
+  value: string;
+  ttl: string;
+  required: boolean;
+  status: DomainStatus;
+  failure_reason: string | null;
+  observed: string[];
+}
+
+export interface SendingDomain {
+  id: number;
+  name: string;
+  status: DomainStatus;
+  failure_reason: string | null;
+  created_at: string;
+  dns_records: DomainDnsRecord[];
+}
+
+export interface AddedDomain extends DataResponse<SendingDomain> {
+  created: boolean;
 }
 
 export interface ReceivingDomain {
