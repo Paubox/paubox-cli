@@ -4,6 +4,7 @@ import { AuthError, NetworkError, ValidationError } from './errors';
 import { HttpClient } from './http';
 import type { FetchFn } from './http';
 import type {
+  AddedDomain,
   AttachmentOption,
   CreateMailboxOptions,
   DataResponse,
@@ -22,6 +23,7 @@ import type {
   SendEmailOptions,
   SendEmailResponse,
   SendRequestOptions,
+  SendingDomain,
 } from '../types';
 
 const MIME_TYPES: Record<string, string> = {
@@ -42,6 +44,11 @@ const MIME_TYPES: Record<string, string> = {
 
 const STALE_EMAIL_ID_HINT =
   'Received emails are identified by their Paubox email_id (a UUID); older mail-server ids no longer resolve. Run `paubox receiving emails list` to find it.';
+const DOMAIN_NOT_FOUND_HINT =
+  'Run `paubox domains list` to see the domains this API key can see.';
+const DOMAIN_FULL_ACCESS_HINT =
+  'Adding or removing a domain needs a full-access API key. Create one in the Paubox dashboard under ' +
+  'Settings → API Keys (choose Full access), then store it with `paubox auth login`.';
 const STALE_ATTACHMENT_ID_HINT =
   'Attachments are identified by their Paubox attachment id (a UUID); older blob ids no longer resolve. Run `paubox receiving emails get <emailId>` to list them.';
 
@@ -240,6 +247,47 @@ export class PauboxApiClient {
       },
     );
     return response.json() as Promise<ScheduledMessageResponse>;
+  }
+
+  async listDomains(): Promise<DataResponse<SendingDomain[]>> {
+    const response = await this.http.request(`${this.baseUrl}/domains`, {}, { operation: 'List domains' });
+    return response.json() as Promise<DataResponse<SendingDomain[]>>;
+  }
+
+  async addDomain(name: string): Promise<AddedDomain> {
+    const response = await this.http.request(
+      `${this.baseUrl}/domains`,
+      { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ name }) },
+      { operation: 'Add domain', hints: { 403: DOMAIN_FULL_ACCESS_HINT } },
+    );
+    const body = (await response.json()) as DataResponse<SendingDomain>;
+    return { created: response.status === 201, ...body };
+  }
+
+  async getDomain(id: string): Promise<DataResponse<SendingDomain>> {
+    const response = await this.http.request(
+      `${this.baseUrl}/domains/${encodeURIComponent(id)}`,
+      {},
+      { operation: 'Get domain', hints: { 404: DOMAIN_NOT_FOUND_HINT } },
+    );
+    return response.json() as Promise<DataResponse<SendingDomain>>;
+  }
+
+  async verifyDomain(id: string): Promise<DataResponse<SendingDomain>> {
+    const response = await this.http.request(
+      `${this.baseUrl}/domains/${encodeURIComponent(id)}/verify`,
+      { method: 'POST' },
+      { operation: 'Verify domain', hints: { 404: DOMAIN_NOT_FOUND_HINT } },
+    );
+    return response.json() as Promise<DataResponse<SendingDomain>>;
+  }
+
+  async deleteDomain(id: string): Promise<void> {
+    await this.http.request(
+      `${this.baseUrl}/domains/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      { operation: 'Delete domain', hints: { 403: DOMAIN_FULL_ACCESS_HINT, 404: DOMAIN_NOT_FOUND_HINT } },
+    );
   }
 
   private receivingRequest(

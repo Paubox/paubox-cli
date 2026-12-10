@@ -27,7 +27,7 @@ jobs:
 
       - name: Install libsecret (Linux only)
         if: matrix.os == 'ubuntu-latest'
-        run: sudo apt-get install -y libsecret-1-dev
+        run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev
 
       - name: Install dependencies
         run: npm ci

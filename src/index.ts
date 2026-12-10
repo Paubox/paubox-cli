@@ -2,6 +2,7 @@ import { Command } from 'commander';
 import { registerAuthCommands } from './commands/auth';
 import { registerConfigCommands } from './commands/config';
 import { registerDoctorCommand } from './commands/doctor';
+import { registerDomainCommands } from './commands/domains';
 import { registerFormsCommands } from './commands/forms';
 import { registerReceivingCommands } from './commands/receiving';
 import { registerScheduleCommand } from './commands/schedule';
@@ -61,6 +62,7 @@ export function createProgram(): Command {
   registerSendCommand(program);
   registerScheduleCommand(program);
   registerStatusCommand(program);
+  registerDomainCommands(program);
   registerReceivingCommands(program);
   registerConfigCommands(program);
   registerFormsCommands(program);

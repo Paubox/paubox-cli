@@ -3,17 +3,13 @@ import { PauboxApiClient } from '../lib/api';
 import * as credentials from '../lib/credentials';
 import { safeFilename, writeExportFile } from '../lib/file-write';
 import { AuthError } from '../lib/errors';
-import { printInfo, printJson, printSuccess, printTable } from '../lib/output';
+import { oneLine, printInfo, printJson, printSuccess, printTable } from '../lib/output';
 import type { OutputOptions, ReceivedEmailAddress } from '../types';
 
 async function requireClient(): Promise<PauboxApiClient> {
   const creds = await credentials.loadCredentials();
   if (!creds?.apiKey) throw AuthError.missing('email');
   return new PauboxApiClient(creds);
-}
-
-function oneLine(value: string | null | undefined): string {
-  return (value ?? '').replace(/\p{Cc}/gu, ' ').replace(/\p{Bidi_Control}/gu, '');
 }
 
 function multiLine(value: string): string {
