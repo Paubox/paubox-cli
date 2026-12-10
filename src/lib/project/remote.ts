@@ -29,7 +29,9 @@ export async function loadClients(): Promise<ProjectClients> {
   return {
     email: creds.apiKey ? new PauboxApiClient(creds) : null,
     webhooks: webhookKey ? new WebhooksApiClient(undefined, webhookKey) : null,
-    forms: creds.formsApiKey ? new FormsApiClient(undefined, creds.formsApiKey) : null,
+    // A full-access Email API key also reaches Forms, so fall back to it; a
+    // plain Email API key gets 401, which fetchRemote turns into a skip.
+    forms: webhookKey ? new FormsApiClient(undefined, webhookKey) : null,
   };
 }
 
@@ -74,7 +76,10 @@ async function allForms(client: FormsApiClient, customerId: number | undefined):
 }
 
 const NO_EMAIL_KEY = 'no Email API key is stored (run `paubox auth login`)';
-const NO_FORMS_KEY = 'no Forms API key is stored (run `paubox auth set-forms-key`)';
+const NO_FORMS_KEY = 'no API key is stored (run `paubox auth login` or `paubox auth set-forms-key`)';
+const FORMS_DENIED =
+  'the stored key cannot list forms; it needs the forms scope or full access ' +
+  '(store one with `paubox auth set-forms-key`)';
 
 export async function fetchRemote(
   clients: ProjectClients,
@@ -97,7 +102,11 @@ export async function fetchRemote(
   if (want.has('receiving')) {
     if (clients.email) {
       const email = clients.email;
-      const domains = (await email.listReceivingDomains()).data;
+      // The list also carries domains with receiving turned off; those aren't
+      // receiving domains for this file's purposes.
+      const domains = (await email.listReceivingDomains()).data.filter(
+        (d) => (d.capabilities as { receiving?: boolean } | undefined)?.receiving !== false,
+      );
       state.receiving = await Promise.all(
         domains.map(async (domain) => ({
           domain,
@@ -121,13 +130,13 @@ export async function fetchRemote(
       try {
         state.forms = await allForms(clients.forms, formsCustomerId);
       } catch (err) {
-        // Listing forms can need the customer id; without one, skip forms
-        // rather than fail the whole pull over one section.
-        if (!(err instanceof ApiError) || formsCustomerId !== undefined) throw err;
-        state.skipped.push({
-          section: 'forms',
-          reason: `${err.message} (pass --customer-id, or set [project] forms_customer_id)`,
-        });
+        // The Forms API infers the customer from the key, but only a key with
+        // the forms scope or full access may list forms. Skip that section
+        // rather than fail the whole pull.
+        const denied =
+          err instanceof AuthError || (err instanceof ApiError && [401, 403].includes(err.statusCode ?? 0));
+        if (!denied) throw err;
+        state.skipped.push({ section: 'forms', reason: FORMS_DENIED });
       }
     }
   }
