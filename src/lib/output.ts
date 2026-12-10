@@ -1,5 +1,6 @@
 import chalk from 'chalk';
 import type { OutputOptions } from '../types';
+import { FEEDBACK_HINT } from './feedback';
 
 /**
  * Flatten text that came from outside Paubox (email headers, DNS records)
@@ -63,6 +64,11 @@ export function printError(message: string, details: ErrorDetails = {}): void {
   if (details.requestId) {
     process.stderr.write(chalk.dim(`  Request ID: ${details.requestId}`) + '\n');
   }
+}
+
+/** One dim line after a failure that is plausibly ours to fix. stderr, like the error. */
+export function printFeedbackHint(): void {
+  process.stderr.write(chalk.dim(`  ${FEEDBACK_HINT}`) + '\n');
 }
 
 /**

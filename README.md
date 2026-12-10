@@ -451,6 +451,32 @@ paubox config reset
 |-----|-------------|
 | `defaultFrom` | Default sender address used when `--from` is omitted |
 
+### `paubox feedback`
+
+Report a Paubox bug, a docs problem, a setup blocker or a missing feature straight to the Paubox team. Built for agents as much as people: when a command fails with something that looks like ours to fix, the CLI prints a one-line nudge, and `--last-error` attaches that failure's command name, error kind, HTTP status and request ID so nobody has to retype them. No API key is needed or sent.
+
+```bash
+paubox feedback --last-error "Expected 202 for a scheduled send, got 500"
+paubox feedback -c docs --doc-url https://docs.paubox.com/forms/authentication \
+  "Page says Token token=, but the Forms API only accepts Bearer"
+paubox feedback -c feature "I need a way to verify DNS records from the CLI"
+paubox feedback --dry-run --last-error "Retry still fails"   # show exactly what would be sent
+```
+
+| Option | Description |
+|--------|-------------|
+| `-c, --category` | `docs`, `bug`, `tool`, `setup`, `feature` or `other` (default `bug` with `--last-error`, else `other`) |
+| `--tool` | The command the feedback is about, e.g. `"forms submit"` |
+| `--doc-url` | The docs page it is about; query strings are dropped |
+| `--request-id`, `--error-code` | Identifiers from a failed command |
+| `--agent` | Your agent or client; detected automatically for Claude Code, Cursor, Codex, Gemini CLI and Aider |
+| `--last-error` | Attach identifiers of the last failed command |
+| `--dry-run` | Print the payload as JSON and send nothing |
+
+The message comes from the arguments, or from stdin when none are given. Prints a `pbfb-` feedback ID (`{"feedback_id": "..."}` under `--json`).
+
+**Never include PHI.** Email addresses, phone numbers, SSNs, dates, long numbers, tokens and URL query strings are redacted before anything leaves your machine, and again on the server, but names and clinical details in prose cannot be caught by pattern. `--last-error` never includes the error message itself, since it can quote recipients. Feedback goes to the same endpoint as the Paubox MCP server's `submit_feedback` tool, `https://mcp.paubox.com/api/feedback`, which delivers it as a Paubox secure email to the team's `agent-feedback@paubox.com` inbox.
+
 ---
 
 ## Global Options
@@ -553,6 +579,7 @@ accepted is reported rather than repeated.
 | `PAUBOX_FORMS_URL` | Override the Forms API base URL. Defaults to `https://apx.paubox.com/forms`. Must be an `http` or `https` URL. |
 | `PAUBOX_WEBHOOKS_URL` | Override the webhooks API base URL used by `paubox webhooks`. Defaults to `https://api.paubox.com/v1/webhooks`. Must be an `http` or `https` URL. |
 | `PAUBOX_TIMEOUT` | Per-request timeout in seconds. Defaults to `30`. `--timeout` takes precedence. |
+| `PAUBOX_FEEDBACK_URL` | Override the endpoint `paubox feedback` posts to. Defaults to `https://mcp.paubox.com/api/feedback`. Must be `https` (plain `http` is allowed only for `localhost`). |
 | `PAUBOX_DEBUG` | Set to `1` to log each request's method, URL, status, timing and request ID to stderr. Credentials are never logged. |
 
 ### Running without a keychain
@@ -670,7 +697,7 @@ npm run dev -- auth status  # Run without building
 
 ```
 src/
-  commands/       auth, send, status, config, forms, forms-admin command handlers
+  commands/       auth, send, status, config, forms, forms-admin, feedback command handlers
   lib/            api client, forms API client, credential storage, config store, output helpers
   index.ts        Library entry — exports createProgram() and run()
   cli.ts          Runtime entry — invokes run() (used by bin/ and `npm run dev`)
