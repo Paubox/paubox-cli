@@ -76,4 +76,4 @@ Credentials are stored as `JSON.stringify({ apiKey, formsApiKey? })` in a single
 ### Distribution
 
 - **npm**: `files` in `package.json` whitelists `bin/`, `dist/`, `LICENSE`, `README.md`. Run `npm run prepublishOnly` before publishing (runs typecheck + lint + test + build).
-- **Homebrew**: separate repo `paubox/homebrew-paubox`. Formula pulls the npm tarball; SHA256 must be updated on each release.
+- **Homebrew**: separate repo `paubox/homebrew-paubox`. Formula pulls the npm tarball. Nothing to do per release: the tap's `update-formula` workflow runs every 6 hours, takes npm's `latest`, rewrites the URL and SHA256, audits, installs and tests the formula, and pushes it to the tap's `master`. Run that workflow by hand to pick up a release sooner.
