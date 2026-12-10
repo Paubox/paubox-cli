@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.0](https://github.com/Paubox/paubox-cli/compare/paubox-cli-v2.2.0...paubox-cli-v2.3.0) (2026-12-10)
+
+
+### Features
+
+* idempotent sends with --idempotency-key and --external-id ([#70](https://github.com/Paubox/paubox-cli/issues/70)) ([11d9010](https://github.com/Paubox/paubox-cli/commit/11d901032c896a8adae78db90f5f0e9371729927))
+
 ## [2.2.0](https://github.com/Paubox/paubox-cli/compare/paubox-cli-v2.1.1...paubox-cli-v2.2.0) (2026-12-09)
 
 
