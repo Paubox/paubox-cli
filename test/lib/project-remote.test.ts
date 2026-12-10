@@ -1,0 +1,60 @@
+import { fetchRemote } from '../../src/lib/project/remote';
+import type { ProjectClients } from '../../src/lib/project/remote';
+
+function hooks(n: number, offset = 0) {
+  return Array.from({ length: n }, (_, i) => ({ id: `h${i + offset}`, target_url: 'https://x', status: 'active', events: [] }));
+}
+
+describe('fetchRemote', () => {
+  it('pages through webhooks and forms, and reads mailboxes per receiving domain', async () => {
+    const webhooks = {
+      listSubscriptions: jest
+        .fn()
+        .mockResolvedValueOnce({ data: hooks(100), page_info: { count: 130, items: 100 } })
+        .mockResolvedValueOnce({ data: hooks(30, 100), page_info: { count: 130, items: 100 } }),
+    };
+    const forms = {
+      listForms: jest
+        .fn()
+        .mockResolvedValueOnce({ results: [{ id: 'a', form_json: {} }], page_info: { pages: 2 } })
+        .mockResolvedValueOnce({ results: [{ id: 'b', form_json: null }], page_info: { pages: 2 } }),
+      getFormAdmin: jest.fn().mockResolvedValue({ id: 'b', form_json: { full: true } }),
+    };
+    const email = {
+      listDomains: jest.fn().mockResolvedValue({ data: [] }),
+      listReceivingDomains: jest.fn().mockResolvedValue({ data: [{ id: 3, domain: 'd' }] }),
+      listMailboxes: jest.fn().mockResolvedValue({ data: [{ id: 1, name: 'm' }] }),
+      listTemplates: jest.fn().mockResolvedValue([]),
+    };
+    const state = await fetchRemote(
+      { email, webhooks, forms } as unknown as ProjectClients,
+      ['domains', 'webhooks', 'receiving', 'templates', 'forms'],
+      42,
+    );
+    expect(state.webhooks).toHaveLength(130);
+    expect(forms.listForms).toHaveBeenCalledWith({ customerId: 42, archived: false, page: 1, items: 100 });
+    expect(forms.getFormAdmin).toHaveBeenCalledTimes(1);
+    expect(state.forms?.map((f) => f.form_json)).toEqual([{}, { full: true }]);
+    expect(email.listMailboxes).toHaveBeenCalledWith('3');
+    expect(state.receiving).toEqual([{ domain: { id: 3, domain: 'd' }, mailboxes: [{ id: 1, name: 'm' }] }]);
+    expect(state.skipped).toEqual([]);
+  });
+
+  it('skips sections with no key, and reads only the sections asked for', async () => {
+    const state = await fetchRemote({ email: null, webhooks: null, forms: null }, ['templates', 'forms']);
+    expect(state.skipped.map((s) => s.section)).toEqual(['templates', 'forms']);
+    expect(state.domains).toBeUndefined();
+  });
+});
+
+describe('fetchRemote forms without a customer id', () => {
+  it('skips forms instead of failing when the list needs a customer id', async () => {
+    const { ApiError } = jest.requireActual('../../src/lib/errors');
+    const forms = { listForms: jest.fn().mockRejectedValue(new ApiError('customer_id is required', 400)) };
+    const state = await fetchRemote({ email: null, webhooks: null, forms } as unknown as ProjectClients, ['forms']);
+    expect(state.skipped).toEqual([{ section: 'forms', reason: expect.stringContaining('--customer-id') }]);
+    await expect(
+      fetchRemote({ email: null, webhooks: null, forms } as unknown as ProjectClients, ['forms'], 42),
+    ).rejects.toThrow('customer_id is required');
+  });
+});

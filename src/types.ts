@@ -392,3 +392,14 @@ export interface UpdateWebhookSubscriptionBody {
   status?: 'active' | 'disabled';
   events?: string[];
 }
+
+/** A Handlebars template stored on the Email API and sent by name. */
+export interface DynamicTemplate {
+  id: number;
+  api_customer_id?: number;
+  name: string;
+  body: string;
+  metadata?: unknown;
+  created_at?: string;
+  updated_at?: string;
+}

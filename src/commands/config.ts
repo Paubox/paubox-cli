@@ -1,5 +1,6 @@
 import type { Command } from 'commander';
 import * as configStore from '../lib/config-store';
+import { registerProjectConfigCommands } from './config-project';
 import { ConfigError } from '../lib/errors';
 import { printInfo, printJson, printSuccess, printTable } from '../lib/output';
 import type { OutputOptions } from '../types';
@@ -18,7 +19,9 @@ function assertAllowedKey(key: string): asserts key is ConfigKey {
 export function registerConfigCommands(program: Command): void {
   const config = program
     .command('config')
-    .description('Manage CLI configuration');
+    .description('Manage CLI settings, and your account as code with paubox.toml (pull, diff, push)');
+
+  registerProjectConfigCommands(config, program);
 
   config
     .command('set <key> <value>')

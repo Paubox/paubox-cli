@@ -9,6 +9,7 @@ import type {
   CreateMailboxOptions,
   DataResponse,
   DownloadedAttachment,
+  DynamicTemplate,
   ListReceivedEmailsParams,
   MessageStatusResponse,
   PauboxCredentials,
@@ -114,6 +115,24 @@ function buildPayload(options: SendEmailOptions): PauboxMessagePayload {
 }
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
+
+const TEMPLATE_NOT_FOUND_HINT = 'Run `paubox config pull` to refresh the template IDs in paubox.toml.';
+const TEMPLATE_INVALID_HINT =
+  'Template names must be unique on the account, and the body must be non-empty Handlebars.';
+
+/**
+ * The templates endpoints take multipart, with the body as an uploaded `.hbs`
+ * file rather than a text field. No Content-Type header: fetch sets the
+ * multipart boundary itself.
+ */
+function templateForm(name: string | undefined, body: string | undefined): FormData {
+  const form = new FormData();
+  if (name !== undefined) form.append('data[name]', name);
+  if (body !== undefined) {
+    form.append('data[body]', new Blob([body], { type: 'text/x-handlebars-template' }), `${name ?? 'template'}.hbs`);
+  }
+  return form;
+}
 
 export class PauboxApiClient {
   private readonly baseUrl: string;
@@ -287,6 +306,46 @@ export class PauboxApiClient {
       `${this.baseUrl}/domains/${encodeURIComponent(id)}`,
       { method: 'DELETE' },
       { operation: 'Delete domain', hints: { 403: DOMAIN_FULL_ACCESS_HINT, 404: DOMAIN_NOT_FOUND_HINT } },
+    );
+  }
+
+  /**
+   * Every template, unpaginated: without `page` or `items` the API returns the
+   * whole set under `templates` rather than a page under `data`.
+   */
+  async listTemplates(): Promise<DynamicTemplate[]> {
+    const response = await this.http.request(
+      `${this.baseUrl}/dynamic_templates`,
+      {},
+      { operation: 'List templates' },
+    );
+    const body = (await response.json()) as { templates?: DynamicTemplate[]; data?: DynamicTemplate[] };
+    return body.templates ?? body.data ?? [];
+  }
+
+  async createTemplate(name: string, body: string): Promise<DynamicTemplate> {
+    const response = await this.http.request(
+      `${this.baseUrl}/dynamic_templates`,
+      { method: 'POST', body: templateForm(name, body) },
+      { operation: 'Create template', hints: { 422: TEMPLATE_INVALID_HINT } },
+    );
+    return response.json() as Promise<DynamicTemplate>;
+  }
+
+  async updateTemplate(id: number, changes: { name?: string; body?: string }): Promise<DynamicTemplate> {
+    const response = await this.http.request(
+      `${this.baseUrl}/dynamic_templates/${encodeURIComponent(String(id))}`,
+      { method: 'PATCH', body: templateForm(changes.name, changes.body) },
+      { operation: 'Update template', hints: { 404: TEMPLATE_NOT_FOUND_HINT, 422: TEMPLATE_INVALID_HINT } },
+    );
+    return response.json() as Promise<DynamicTemplate>;
+  }
+
+  async deleteTemplate(id: number): Promise<void> {
+    await this.http.request(
+      `${this.baseUrl}/dynamic_templates/${encodeURIComponent(String(id))}`,
+      { method: 'DELETE' },
+      { operation: 'Delete template', hints: { 404: TEMPLATE_NOT_FOUND_HINT } },
     );
   }
 
