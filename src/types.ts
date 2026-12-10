@@ -10,6 +10,13 @@ export interface SendEmailOptions {
   text?: string;
   html?: string;
   attachments?: AttachmentOption[];
+  /** Your own id for the recipient record (a CRM contact id). Opaque to Paubox; never PHI. */
+  externalId?: string;
+}
+
+export interface SendRequestOptions {
+  /** Sent as the `Idempotency-Key` header: a retry with the same key never sends twice. */
+  idempotencyKey?: string;
 }
 
 export interface AttachmentOption {
@@ -32,6 +39,7 @@ export interface PauboxMessagePayload {
         'text/html'?: string;
       };
       attachments?: AttachmentOption[];
+      externalId?: string;
     };
   };
 }
@@ -72,6 +80,8 @@ export interface MessageDelivery {
 
 export interface MessageStatusResponse {
   sourceTrackingId: string;
+  /** Present when the message was sent with an external id. */
+  externalId?: string;
   data: {
     message: {
       id: string;

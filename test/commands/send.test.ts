@@ -122,6 +122,71 @@ describe('paubox send', () => {
     writeSpy.mockRestore();
   });
 
+  it('sends a fresh pbcli- idempotency key per run when none is given', async () => {
+    mockCredentials.loadCredentials.mockResolvedValue(baseCreds);
+    const sendEmail = jest.fn().mockResolvedValue({ sourceTrackingId: 'abc-123', data: 'ok' });
+    MockPauboxApiClient.prototype.sendEmail = sendEmail;
+    const writeSpy = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
+
+    const args = ['node', 'paubox', 'send', '--to', 'to@example.com', '--from', 'from@example.com', '--subject', 'Hi', '--text', 'Hello'];
+    await createProgram().parseAsync(args);
+    await createProgram().parseAsync(args);
+
+    const [first, second] = sendEmail.mock.calls.map((call) => call[1].idempotencyKey as string);
+    expect(first).toMatch(/^pbcli-[0-9a-f-]{36}$/);
+    expect(second).toMatch(/^pbcli-/);
+    expect(first).not.toBe(second);
+    expect(sendEmail.mock.calls[0][0]).not.toHaveProperty('externalId', expect.anything());
+    writeSpy.mockRestore();
+  });
+
+  it('passes --idempotency-key and --external-id through and echoes them in --json', async () => {
+    mockCredentials.loadCredentials.mockResolvedValue(baseCreds);
+    const sendEmail = jest.fn().mockResolvedValue({ sourceTrackingId: 'abc-123', data: 'ok' });
+    MockPauboxApiClient.prototype.sendEmail = sendEmail;
+    const writeSpy = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
+
+    await createProgram().parseAsync([
+      'node', 'paubox', '--json', 'send',
+      '--to', 'to@example.com',
+      '--from', 'from@example.com',
+      '--subject', 'Hi',
+      '--text', 'Hello',
+      '--idempotency-key', 'ghl-wf-8812-step-3',
+      '--external-id', ' ghl:contact:551 ',
+    ]);
+
+    expect(sendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ externalId: 'ghl:contact:551' }),
+      { idempotencyKey: 'ghl-wf-8812-step-3' },
+    );
+    const output = JSON.parse(writeSpy.mock.calls.map((c) => c[0]).join(''));
+    expect(output).toEqual({
+      sourceTrackingId: 'abc-123',
+      idempotencyKey: 'ghl-wf-8812-step-3',
+      externalId: 'ghl:contact:551',
+    });
+    writeSpy.mockRestore();
+  });
+
+  it('rejects a malformed --idempotency-key before sending', async () => {
+    mockCredentials.loadCredentials.mockResolvedValue(baseCreds);
+    const sendEmail = jest.fn();
+    MockPauboxApiClient.prototype.sendEmail = sendEmail;
+
+    await expect(
+      createProgram().parseAsync([
+        'node', 'paubox', 'send',
+        '--to', 'to@example.com',
+        '--from', 'from@example.com',
+        '--subject', 'Hi',
+        '--text', 'Hello',
+        '--idempotency-key', 'has space',
+      ]),
+    ).rejects.toThrow(ValidationError);
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
   it('uses defaultFrom from config when --from is omitted', async () => {
     configStore.setConfigValue('defaultFrom', 'default@example.com');
     mockCredentials.loadCredentials.mockResolvedValue(baseCreds);

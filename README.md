@@ -102,6 +102,8 @@ paubox send \
 | `--text <body>` | No† | Plain text body |
 | `--html <body>` | No† | HTML body |
 | `--attachment <file...>` | No | File path(s) to attach |
+| `--idempotency-key <key>` | No | Makes the send safe to retry: sending again with the same key returns the first send's tracking ID instead of a second email. Up to 255 printable ASCII characters, no spaces. Defaults to a new key per run |
+| `--external-id <id>` | No | Your own ID for the recipient record (a CRM contact ID, say). Returned by `paubox status`. Up to 255 characters. Never put PHI in it |
 
 † At least one of `--text` or `--html` is required.
 
@@ -109,6 +111,21 @@ On success, prints the source tracking ID:
 ```
 ✓ Email sent. Tracking ID: abc123-def456
 ```
+
+With `--json`, the output also includes the `idempotencyKey` used (and `externalId` when given).
+
+#### Retrying safely
+
+Every send carries an idempotency key, so the CLI retries a timeout or a 502/503/504 on its own without sending twice.
+For scripts, cron jobs and CI, pass a key derived from your own data so a re-run of the whole script is safe too:
+
+```bash
+paubox send --to "$EMAIL" --subject "Your results are ready" --text "..." \
+  --idempotency-key "results-$RECORD_ID" --external-id "$RECORD_ID"
+```
+
+If a run gives up on a network error, re-run it with the same `--idempotency-key`. Paubox returns the original
+tracking ID if the first attempt went through, and sends it if it didn't.
 
 ---
 

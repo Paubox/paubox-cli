@@ -31,7 +31,15 @@ export interface MessageInput {
   text?: string;
   html?: string;
   attachments?: AttachmentOption[];
+  idempotencyKey?: string;
+  externalId?: string;
 }
+
+/** The Email API's limits; checked here so a bad value costs no round trip. */
+export const MAX_IDEMPOTENCY_KEY_CHARS = 255;
+export const MAX_EXTERNAL_ID_CHARS = 255;
+const PRINTABLE_ASCII_RE = /^[\x21-\x7e]+$/;
+const CONTROL_RE = /[\u0000-\u001f\u007f-\u009f]/;
 
 /**
  * Check a message locally before spending a round trip on it.
@@ -44,6 +52,24 @@ export function validateMessage(input: MessageInput): void {
 
   if (input.to.length === 0) {
     problems.push('--to: at least one recipient is required');
+  }
+
+  if (input.idempotencyKey !== undefined) {
+    const key = input.idempotencyKey;
+    if (key.length === 0 || key.length > MAX_IDEMPOTENCY_KEY_CHARS) {
+      problems.push(`--idempotency-key: must be 1-${MAX_IDEMPOTENCY_KEY_CHARS} characters`);
+    } else if (!PRINTABLE_ASCII_RE.test(key)) {
+      problems.push('--idempotency-key: must be printable ASCII with no spaces');
+    }
+  }
+
+  if (input.externalId !== undefined) {
+    const id = input.externalId.trim();
+    if (id.length === 0 || [...id].length > MAX_EXTERNAL_ID_CHARS) {
+      problems.push(`--external-id: must be 1-${MAX_EXTERNAL_ID_CHARS} characters`);
+    } else if (CONTROL_RE.test(id)) {
+      problems.push('--external-id: must not contain control characters');
+    }
   }
   for (const recipient of input.to) {
     if (!isValidEmail(recipient)) {
