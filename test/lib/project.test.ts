@@ -178,7 +178,7 @@ describe('pull', () => {
     const { project } = pulledProject();
     expect(project.config.domains?.[0].dns?.[0].purpose).toBe('dkim');
     expect(project.config.project?.forms_customer_id).toBe(42);
-    expect(project.templateBodies.get('welcome')).toBe('Hello {{name}}');
+    expect(project.templateBodies.get(0)).toBe('Hello {{name}}');
     expect(fs.existsSync(path.join(dir, 'paubox/templates/welcome.hbs'))).toBe(true);
     expect(fs.existsSync(path.join(dir, 'paubox/forms/patient-intake.json'))).toBe(true);
 
@@ -243,7 +243,7 @@ describe('buildPlan', () => {
       'create webhooks https://new.example.com/hook',
       'create templates reminder',
       'update webhooks https://hooks.example.com/paubox',
-      'update templates welcome',
+      'update templates welcome (5)',
       'update forms Patient Intake v2',
     ]);
 
@@ -366,5 +366,73 @@ describe('loadProject', () => {
         expect.stringContaining('forms[0].schema: bad.json is not valid JSON'),
       ]);
     }
+  });
+});
+
+describe('templates with repeated names (seen on staging)', () => {
+  const dupes = [
+    { id: 11, name: 'secure_message_template', body: 'one' },
+    { id: 12, name: 'secure_message_template', body: 'two' },
+    { id: 13, name: 'secure_message_template', body: 'three' },
+  ];
+
+  it('pulls every one to its own file, keyed by id, and round-trips with no changes', () => {
+    const { file, project } = pulledProject(remoteState({ templates: dupes }));
+    expect(project.config.templates).toEqual([
+      { id: 11, name: 'secure_message_template', file: 'paubox/templates/secure-message-template.hbs' },
+      { id: 12, name: 'secure_message_template', file: 'paubox/templates/secure-message-template-2.hbs' },
+      { id: 13, name: 'secure_message_template', file: 'paubox/templates/secure-message-template-3.hbs' },
+    ]);
+    expect([0, 1, 2].map((i) => project.templateBodies.get(i))).toEqual(['one', 'two', 'three']);
+
+    const plan = buildPlan(loadProject(file), remoteState({ templates: dupes }), fakeClients().clients, {
+      prune: true,
+      env: {},
+    });
+    expect(serializePlan(plan)).toMatchObject({ changes: [], unmanaged: [], errors: [] });
+  });
+
+  it('updates only the one whose file changed, by id', async () => {
+    const { file } = pulledProject(remoteState({ templates: dupes }));
+    fs.writeFileSync(path.join(dir, 'paubox/templates/secure-message-template-2.hbs'), 'TWO');
+    const fakes = fakeClients();
+    const plan = buildPlan(loadProject(file), remoteState({ templates: dupes }), fakes.clients, { prune: false, env: {} });
+    expect(plan.changes.map((c) => c.target)).toEqual(['secure_message_template (12)']);
+    await plan.changes[0].apply();
+    expect(fakes.email.updateTemplate).toHaveBeenCalledWith(12, { name: 'secure_message_template', body: 'TWO' });
+  });
+
+  it('renames a template in place when its name changes', () => {
+    const { file } = pulledProject();
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('name = "welcome"', 'name = "welcome-v2"'));
+    const plan = buildPlan(loadProject(file), remoteState(), fakeClients().clients, { prune: true, env: {} });
+    expect(plan.changes).toEqual([
+      expect.objectContaining({ action: 'update', details: ['name: "welcome" → "welcome-v2"'] }),
+    ]);
+  });
+
+  it('refuses to guess which of several same-named templates an id-less entry means', () => {
+    const file = path.join(dir, 'paubox.toml');
+    fs.writeFileSync(path.join(dir, 'b.hbs'), 'x');
+    fs.writeFileSync(file, 'version = 1\n[[templates]]\nname = "secure_message_template"\nfile = "b.hbs"\n');
+    const plan = buildPlan(loadProject(file), remoteState({ templates: dupes }), fakeClients().clients, {
+      prune: false,
+      env: {},
+    });
+    expect(plan.errors).toEqual([expect.stringContaining('3 templates on this account are named "secure_message_template" (ids 11, 12, 13)')]);
+  });
+
+  it('errors on an id the account does not have, and on duplicate ids', () => {
+    const { file } = pulledProject();
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('id = 5', 'id = 99'));
+    const plan = buildPlan(loadProject(file), remoteState(), fakeClients().clients, { prune: false, env: {} });
+    expect(plan.errors).toEqual([expect.stringContaining('no template 99')]);
+
+    expect(() =>
+      parseProject('version = 1\n[[templates]]\nid = 1\nname = "a"\nfile = "a"\n[[templates]]\nid = 1\nname = "b"\nfile = "b"\n'),
+    ).toThrow(/templates: duplicate id "1"/);
+    expect(() =>
+      parseProject('version = 1\n[[templates]]\nname = "a"\nfile = "a"\n[[templates]]\nname = "a"\nfile = "b"\n'),
+    ).not.toThrow();
   });
 });

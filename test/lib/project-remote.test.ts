@@ -47,14 +47,37 @@ describe('fetchRemote', () => {
   });
 });
 
-describe('fetchRemote forms without a customer id', () => {
-  it('skips forms instead of failing when the list needs a customer id', async () => {
+describe('fetchRemote forms access', () => {
+  it('skips forms with a hint about key scope when the key may not list them', async () => {
+    const { ApiError, AuthError } = jest.requireActual('../../src/lib/errors');
+    for (const err of [AuthError.invalid('forms'), new ApiError('Forbidden', 403)]) {
+      const forms = { listForms: jest.fn().mockRejectedValue(err) };
+      const state = await fetchRemote({ email: null, webhooks: null, forms } as unknown as ProjectClients, ['forms']);
+      expect(state.skipped).toEqual([{ section: 'forms', reason: expect.stringContaining('forms scope or full access') }]);
+    }
+  });
+
+  it('still fails the pull on other errors', async () => {
     const { ApiError } = jest.requireActual('../../src/lib/errors');
-    const forms = { listForms: jest.fn().mockRejectedValue(new ApiError('customer_id is required', 400)) };
-    const state = await fetchRemote({ email: null, webhooks: null, forms } as unknown as ProjectClients, ['forms']);
-    expect(state.skipped).toEqual([{ section: 'forms', reason: expect.stringContaining('--customer-id') }]);
+    const forms = { listForms: jest.fn().mockRejectedValue(new ApiError('boom', 500)) };
     await expect(
-      fetchRemote({ email: null, webhooks: null, forms } as unknown as ProjectClients, ['forms'], 42),
-    ).rejects.toThrow('customer_id is required');
+      fetchRemote({ email: null, webhooks: null, forms } as unknown as ProjectClients, ['forms']),
+    ).rejects.toThrow('boom');
+  });
+
+  it('leaves out domains with receiving turned off', async () => {
+    const email = {
+      listReceivingDomains: jest.fn().mockResolvedValue({
+        data: [
+          { id: 1, domain: 'on.example', capabilities: { receiving: true } },
+          { id: 2, domain: 'off.example', capabilities: { receiving: false } },
+          { id: 3, domain: 'legacy.example' },
+        ],
+      }),
+      listMailboxes: jest.fn().mockResolvedValue({ data: [] }),
+    };
+    const state = await fetchRemote({ email, webhooks: null, forms: null } as unknown as ProjectClients, ['receiving']);
+    expect(state.receiving?.map((r) => r.domain.domain)).toEqual(['on.example', 'legacy.example']);
+    expect(email.listMailboxes).not.toHaveBeenCalledWith('2');
   });
 });

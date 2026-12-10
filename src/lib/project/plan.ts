@@ -391,12 +391,44 @@ class Planner {
   templates(remote: DynamicTemplate[]): void {
     const local = this.project.config.templates ?? [];
     const email = () => need(this.clients.email);
-    const byName = new Map(remote.map((t) => [t.name, t]));
+    const unmatched = new Map(remote.map((t) => [t.id, t]));
 
-    for (const template of local) {
-      const body = this.project.templateBodies.get(template.name) as string;
-      const existing = byName.get(template.name);
-      byName.delete(template.name);
+    // Ids first, then names: an entry without an id adopts the one remote
+    // template with its name. With several, which one it means is a guess,
+    // so that is an error rather than a fourth template.
+    const pairs: [number, DynamicTemplate | undefined][] = [];
+    local.forEach((template, i) => {
+      if (template.id === undefined) return;
+      const existing = unmatched.get(template.id);
+      if (!existing) {
+        this.plan.errors.push(
+          `templates[${i}]: no template ${template.id} on this account ("${template.name}"). ` +
+            'Remove the id to create it, or run `paubox config pull` to refresh ids.',
+        );
+        return;
+      }
+      unmatched.delete(existing.id);
+      pairs.push([i, existing]);
+    });
+    local.forEach((template, i) => {
+      if (template.id !== undefined) return;
+      const sameName = [...unmatched.values()].filter((t) => t.name === template.name);
+      if (sameName.length > 1) {
+        this.plan.errors.push(
+          `templates[${i}]: ${sameName.length} templates on this account are named "${template.name}" ` +
+            `(ids ${sameName.map((t) => t.id).join(', ')}). Add the id of the one this entry is.`,
+        );
+        return;
+      }
+      const existing = sameName[0];
+      if (existing) unmatched.delete(existing.id);
+      pairs.push([i, existing]);
+    });
+    pairs.sort(([a], [b]) => a - b);
+
+    for (const [i, existing] of pairs) {
+      const template = local[i];
+      const body = this.project.templateBodies.get(i) as string;
       if (!existing) {
         this.add({
           section: 'templates',
@@ -406,25 +438,32 @@ class Planner {
           destructive: false,
           apply: async () => {
             const created = await email().createTemplate(template.name, body);
-            return { data: { id: created.id } };
+            return {
+              notes: ['Run `paubox config pull` to record its id in paubox.toml.'],
+              data: { id: created.id },
+            };
           },
         });
-      } else if (existing.body !== body) {
-        this.add({
-          section: 'templates',
-          action: 'update',
-          target: template.name,
-          details: [`body: changed (${template.file})`],
-          destructive: false,
-          apply: async () => {
-            await email().updateTemplate(existing.id, { name: template.name, body });
-          },
-        });
+        continue;
       }
+      const details: string[] = [];
+      if (existing.name !== template.name) details.push(`name: ${show(existing.name)} → ${show(template.name)}`);
+      if (existing.body !== body) details.push(`body: changed (${template.file})`);
+      if (details.length === 0) continue;
+      this.add({
+        section: 'templates',
+        action: 'update',
+        target: `${template.name} (${existing.id})`,
+        details,
+        destructive: false,
+        apply: async () => {
+          await email().updateTemplate(existing.id, { name: template.name, body });
+        },
+      });
     }
 
-    for (const [name, existing] of byName) {
-      this.extra('templates', name, () => email().deleteTemplate(existing.id));
+    for (const existing of unmatched.values()) {
+      this.extra('templates', `${existing.name} (${existing.id})`, () => email().deleteTemplate(existing.id));
     }
   }
 

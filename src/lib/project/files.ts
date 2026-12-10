@@ -24,8 +24,8 @@ export interface LoadedProject {
   file: string;
   dir: string;
   config: ProjectConfig;
-  /** Template name → body. */
-  templateBodies: Map<string, string>;
+  /** Index into config.templates → body. Keyed by position: template names repeat. */
+  templateBodies: Map<number, string>;
   /** Index into config.forms → parsed form definition. */
   formSchemas: Map<number, unknown>;
 }
@@ -51,10 +51,10 @@ export function loadProject(file: string): LoadedProject {
     }
   };
 
-  const templateBodies = new Map<string, string>();
+  const templateBodies = new Map<number, string>();
   config.templates?.forEach((t, i) => {
     const body = read(t.file, `templates[${i}].file`);
-    if (body !== null) templateBodies.set(t.name, body);
+    if (body !== null) templateBodies.set(i, body);
   });
 
   const formSchemas = new Map<number, unknown>();
@@ -227,17 +227,23 @@ export function projectFromRemote(remote: RemoteState, previous?: ProjectConfig)
   }
 
   if (remote.templates) {
-    const before = new Map(previous?.templates?.map((t) => [t.name, t.file]));
+    // Keep the paths the previous file chose, matched by id: names repeat.
+    const before = new Map(
+      previous?.templates?.filter((t) => t.id !== undefined).map((t) => [t.id as number, t.file]),
+    );
     config.templates = remote.templates
       .slice()
-      .sort((a, b) => a.name.localeCompare(b.name))
+      .sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id)
       .map((t): TemplateConfig => {
+        const kept = before.get(t.id);
+        // Two templates sharing a name get -2, -3… so neither overwrites the other.
         const file =
-          before.get(t.name) ??
-          uniquePath(`${ASSET_DIR}/templates/${slugify(t.name, `template-${t.id}`)}`, '.hbs', usedPaths);
+          kept && !usedPaths.has(kept)
+            ? kept
+            : uniquePath(`${ASSET_DIR}/templates/${slugify(t.name, `template-${t.id}`)}`, '.hbs', usedPaths);
         usedPaths.add(file);
         assets.set(file, t.body);
-        return { name: t.name, file };
+        return { id: t.id, name: t.name, file };
       });
   }
 

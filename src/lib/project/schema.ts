@@ -66,6 +66,13 @@ export interface ReceivingDomainConfig {
 }
 
 export interface TemplateConfig {
+  /**
+   * The template's id on the account. Names are not unique (an account can
+   * hold several templates with one name), so pull always writes the id and
+   * push matches on it; an entry without one is new, or adopts the only
+   * remote template with its name.
+   */
+  id?: number;
   name: string;
   /** Path to the `.hbs` body, relative to paubox.toml. */
   file: string;
@@ -304,13 +311,17 @@ function checkTemplates(c: Checker, root: Table): TemplateConfig[] | undefined {
   const entries = eachTable(c, root, 'templates');
   if (!entries) return undefined;
   const templates = entries.map(({ table, path }) => {
-    c.keys(table, path, ['name', 'file']);
-    return {
+    c.keys(table, path, ['id', 'name', 'file']);
+    const template: TemplateConfig = {
       name: c.string(table, 'name', path, true) ?? '',
       file: c.string(table, 'file', path, true) ?? '',
     };
+    const id = c.integer(table, 'id', path);
+    if (id !== undefined) template.id = id;
+    return template;
   });
-  c.unique(templates, (t) => t.name || undefined, 'templates', 'template');
+  // Ids, not names: names repeat on real accounts.
+  c.unique(templates, (t) => (t.id === undefined ? undefined : String(t.id)), 'templates', 'id');
   return templates;
 }
 
