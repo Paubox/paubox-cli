@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.4.0](https://github.com/Paubox/paubox-cli/compare/paubox-cli-v2.3.0...paubox-cli-v2.4.0) (2026-12-10)
+
+
+### Features
+
+* add `paubox feedback` command ([#71](https://github.com/Paubox/paubox-cli/issues/71)) ([b713abc](https://github.com/Paubox/paubox-cli/commit/b713abc1526e40db2a139274fe6238f723fc8aee))
+
 ## [2.3.0](https://github.com/Paubox/paubox-cli/compare/paubox-cli-v2.2.0...paubox-cli-v2.3.0) (2026-12-10)
 
 
