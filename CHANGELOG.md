@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.5.0](https://github.com/Paubox/paubox-cli/compare/paubox-cli-v2.4.0...paubox-cli-v2.5.0) (2026-12-10)
+
+
+### Features
+
+* paubox.toml with config pull, diff and push ([#80](https://github.com/Paubox/paubox-cli/issues/80)) ([71952a2](https://github.com/Paubox/paubox-cli/commit/71952a28d4a2a82203310842be3f76fc85d182f3))
+
 ## [2.4.0](https://github.com/Paubox/paubox-cli/compare/paubox-cli-v2.3.0...paubox-cli-v2.4.0) (2026-12-10)
 
 
