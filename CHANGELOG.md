@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.5.1](https://github.com/Paubox/paubox-cli/compare/paubox-cli-v2.5.0...paubox-cli-v2.5.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* key paubox.toml templates by id, and fix forms access on pull ([#82](https://github.com/Paubox/paubox-cli/issues/82)) ([eb3c16f](https://github.com/Paubox/paubox-cli/commit/eb3c16f7932b065f521f73f0e8df2f0727072368))
+
 ## [2.5.0](https://github.com/Paubox/paubox-cli/compare/paubox-cli-v2.4.0...paubox-cli-v2.5.0) (2026-12-10)
 
 
