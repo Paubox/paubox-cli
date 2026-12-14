@@ -186,6 +186,11 @@ export async function loadCredentials(): Promise<PauboxCredentials | null> {
   return stored.creds;
 }
 
+/** What is stored, ignoring the environment: the keys logout revokes and login keeps. */
+export async function loadStoredCredentials(): Promise<PauboxCredentials | null> {
+  return (await readStored()).creds;
+}
+
 export async function clearCredentials(): Promise<void> {
   const keytar = loadKeytar();
 

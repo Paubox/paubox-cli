@@ -95,11 +95,12 @@ export class AuthError extends PauboxError {
     return what === 'email'
       ? new AuthError(
           'No Paubox API key is stored.',
-          'Run `paubox auth login` and paste an Email API key from the Paubox dashboard.',
+          'Run `paubox auth login` to sign in with your browser or paste an API key.',
         )
       : new AuthError(
           'No Forms API key is stored.',
-          'Run `paubox auth set-forms-key` with a scoped API key that carries the "forms" scope.',
+          'Run `paubox auth login --web` and approve Forms, or `paubox auth set-forms-key` with a ' +
+            'scoped API key that carries the "forms" scope.',
         );
   }
 

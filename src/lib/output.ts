@@ -38,6 +38,11 @@ export function printWarning(message: string, opts?: OutputOptions): void {
   process.stderr.write(chalk.yellow('! ') + message + '\n');
 }
 
+/** For what the user must act on to finish a command, so --quiet never hides it. Goes to stderr. */
+export function printNotice(message: string): void {
+  process.stderr.write(message + '\n');
+}
+
 export interface ErrorDetails {
   suggestion?: string;
   /** One line per failed field, listed under the headline. */

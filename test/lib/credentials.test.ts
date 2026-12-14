@@ -363,6 +363,28 @@ describe('credentials (environment)', () => {
     );
   });
 
+  it('leaves the environment out of loadStoredCredentials, which logout revokes from', async () => {
+    await withCreds(
+      () => ({
+        getPassword: jest.fn(async () => JSON.stringify({ apiKey: 'stored' })),
+        setPassword: jest.fn(async () => undefined),
+        deletePassword: jest.fn(async () => true),
+      }),
+      async (creds) => {
+        process.env.PAUBOX_API_KEY = 'from-env';
+        process.env.PAUBOX_FORMS_API_KEY = 'forms-from-env';
+        expect(await creds.loadStoredCredentials()).toEqual({ apiKey: 'stored' });
+      },
+    );
+  });
+
+  it('loadStoredCredentials is null when only the environment has a key', async () => {
+    await withCreds(throwingKeytar, async (creds) => {
+      process.env.PAUBOX_API_KEY = 'from-env';
+      expect(await creds.loadStoredCredentials()).toBeNull();
+    });
+  });
+
   // Overlaid per field, so one key from the environment and the other from the
   // keychain is a working combination.
   it('overlays only the key that is set', async () => {
