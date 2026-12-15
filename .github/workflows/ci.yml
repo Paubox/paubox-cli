@@ -47,3 +47,52 @@ jobs:
       - name: Verify bin executable
         if: matrix.os != 'windows-latest'
         run: test -x bin/paubox.js
+
+  route-check:
+    name: Email API paths are routed
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install libsecret
+        run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Probe every path the Email API client builds with a bad key
+        run: |
+          node -e '
+            const { PauboxApiClient } = require("./dist/lib/api");
+            const base = "https://api.paubox.com/v1/email/";
+            const seen = new Map();
+            const fetchFn = async (url, init) => {
+              const u = new URL(String(url));
+              const href = u.origin + u.pathname;
+              if (href.startsWith(base)) {
+                const parts = href.slice(base.length).split("/");
+                const key = parts.length > 1 && parts[1] !== "route-check" ? parts[0] + "/" + parts[1] : parts[0];
+                if (!seen.has(key)) seen.set(key, ((init && init.method) || "GET") + " " + href);
+              }
+              return new Response("{}", { status: 418 });
+            };
+            (async () => {
+              const client = new PauboxApiClient({ apiKey: "route-check" }, fetchFn);
+              for (const name of Object.getOwnPropertyNames(PauboxApiClient.prototype)) {
+                if (name === "constructor") continue;
+                try {
+                  await client[name]("route-check", "route-check", {});
+                } catch {}
+              }
+              for (const line of seen.values()) console.log(line);
+            })();
+          ' | .github/scripts/route-check.sh
