@@ -323,17 +323,19 @@ describe('paubox marketing events', () => {
 });
 
 describe('paubox marketing broadcasts', () => {
-  const originalStdinTTY = process.stdin.isTTY;
-  const originalStdoutTTY = process.stdout.isTTY;
+  const stdin = process.stdin as unknown as { isTTY?: boolean };
+  const stdoutStream = process.stdout as unknown as { isTTY?: boolean };
+  const originalStdinTTY = stdin.isTTY;
+  const originalStdoutTTY = stdoutStream.isTTY;
 
   afterEach(() => {
-    Object.defineProperty(process.stdin, 'isTTY', { value: originalStdinTTY, configurable: true });
-    Object.defineProperty(process.stdout, 'isTTY', { value: originalStdoutTTY, configurable: true });
+    stdin.isTTY = originalStdinTTY;
+    stdoutStream.isTTY = originalStdoutTTY;
   });
 
   function interactive(): void {
-    Object.defineProperty(process.stdin, 'isTTY', { value: true, configurable: true });
-    Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true });
+    stdin.isTTY = true;
+    stdoutStream.isTTY = true;
   }
 
   it('creates a draft from flags and files', async () => {
@@ -359,7 +361,7 @@ describe('paubox marketing broadcasts', () => {
   });
 
   it('refuses to send without confirmation when not in a terminal', async () => {
-    Object.defineProperty(process.stdin, 'isTTY', { value: false, configurable: true });
+    stdin.isTTY = false;
     mockMethod('getBroadcastAudience', { recipients_count: 1200 });
     const send = mockMethod('sendBroadcast', {});
 
