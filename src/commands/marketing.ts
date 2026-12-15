@@ -343,6 +343,7 @@ function registerContactCommands(marketing: Command, program: Command): void {
       ['id', 'email', 'first_name', 'last_name', 'unsubscribed', 'created_at'],
       opts,
       'No contacts found.',
+      query,
     );
   });
 
@@ -426,7 +427,7 @@ function registerContactCommands(marketing: Command, program: Command): void {
       const opts = program.opts<OutputOptions>();
       const query = pageQuery(cmdOpts);
       const client = await requireClient();
-      printList(await client.listContactSegments(contact, query), ['id', 'name', 'type', 'created_at'], opts, 'No segments found.');
+      printList(await client.listContactSegments(contact, query), ['id', 'name', 'type', 'created_at'], opts, 'No segments found.', query);
     },
   );
 
@@ -457,7 +458,7 @@ function registerContactCommands(marketing: Command, program: Command): void {
       const opts = program.opts<OutputOptions>();
       const query = pageQuery(cmdOpts);
       const client = await requireClient();
-      printList(await client.listContactTopics(contact, query), ['id', 'name', 'subscription'], opts, 'No topics found.');
+      printList(await client.listContactTopics(contact, query), ['id', 'name', 'subscription'], opts, 'No topics found.', query);
     },
   );
 
@@ -481,7 +482,7 @@ function registerContactCommands(marketing: Command, program: Command): void {
     const opts = program.opts<OutputOptions>();
     const query = { ...pageQuery(cmdOpts), type: cmdOpts.type };
     const client = await requireClient();
-    printList(await client.listContactActivity(contact, query), ['id', 'type', 'occurred_at', 'data'], opts, 'No activity found.');
+    printList(await client.listContactActivity(contact, query), ['id', 'type', 'occurred_at', 'data'], opts, 'No activity found.', query);
   });
 
   contacts
@@ -503,6 +504,7 @@ function registerContactCommands(marketing: Command, program: Command): void {
         ['occurred_at', 'scope', 'topic_id', 'action', 'source'],
         opts,
         'No consent history found.',
+        query,
       );
     },
   );
@@ -520,6 +522,7 @@ function registerContactPropertyCommands(marketing: Command, program: Command): 
       ['id', 'key', 'type', 'label', 'fallback_value'],
       opts,
       'No contact properties found.',
+      query,
     );
   });
 
@@ -602,7 +605,7 @@ function registerImportCommands(marketing: Command, program: Command): void {
       status: cmdOpts.status !== undefined ? parseChoice(cmdOpts.status, '--status', IMPORT_STATUSES) : undefined,
     };
     const client = await requireClient();
-    printList(await client.listContactImports(query), ['id', 'status', 'file_name', 'counts', 'created_at'], opts, 'No imports found.');
+    printList(await client.listContactImports(query), ['id', 'status', 'file_name', 'counts', 'created_at'], opts, 'No imports found.', query);
   });
 
   withImportStartOptions(
@@ -725,7 +728,7 @@ function registerSegmentCommands(marketing: Command, program: Command): void {
       type: cmdOpts.type !== undefined ? parseChoice(cmdOpts.type, '--type', SEGMENT_TYPES) : undefined,
     };
     const client = await requireClient();
-    printList(await client.listSegments(query), ['id', 'name', 'type', 'created_at'], opts, 'No segments found.');
+    printList(await client.listSegments(query), ['id', 'name', 'type', 'created_at'], opts, 'No segments found.', query);
   });
 
   segments
@@ -819,6 +822,7 @@ function registerSegmentCommands(marketing: Command, program: Command): void {
         ['id', 'email', 'first_name', 'last_name', 'unsubscribed'],
         opts,
         'No contacts found.',
+        query,
       );
     },
   );
@@ -858,6 +862,7 @@ function registerTopicCommands(marketing: Command, program: Command): void {
       ['id', 'name', 'default_subscription', 'visibility', 'created_at'],
       opts,
       'No topics found.',
+      query,
     );
   });
 
@@ -936,7 +941,7 @@ function registerEventCommands(marketing: Command, program: Command): void {
       search: cmdOpts.search,
     };
     const client = await requireClient();
-    printList(await client.listEvents(query), ['id', 'name', 'system', 'created_at'], opts, 'No events found.');
+    printList(await client.listEvents(query), ['id', 'name', 'system', 'created_at'], opts, 'No events found.', query);
   });
 
   events
@@ -1051,6 +1056,7 @@ function registerBroadcastCommands(marketing: Command, program: Command): void {
       ['id', 'name', 'status', 'scheduled_at', 'sent_at'],
       opts,
       'No broadcasts found.',
+      query,
     );
   });
 
@@ -1220,25 +1226,43 @@ function registerBroadcastCommands(marketing: Command, program: Command): void {
     broadcasts
       .command('recipients <id>')
       .description("List a broadcast's recipients by outcome")
-      .option('--type <type>', `Outcome: ${RECIPIENT_TYPES.join(', ')}`)
-      .option('--email <email>', 'Only this recipient')
+      .requiredOption('--type <type>', `Outcome: ${RECIPIENT_TYPES.join(', ')}`)
+      .option('--email <email>', 'Only this recipient (the exact address, ignoring case)')
       .option('--bounce-type <type>', `With --type bounced: ${BOUNCE_TYPES.join(', ')}`)
       .option('--url <url>', 'With --type clicked: only clicks on this link'),
-  ).action(async (id: string, cmdOpts: PageCmdOptions & { type?: string; email?: string; bounceType?: string; url?: string }) => {
+  ).action(async (id: string, cmdOpts: PageCmdOptions & { type: string; email?: string; bounceType?: string; url?: string }) => {
     const opts = program.opts<OutputOptions>();
-    const query = {
+    const type = parseChoice(cmdOpts.type, '--type', RECIPIENT_TYPES);
+    const query: MarketingQuery = {
       ...pageQuery(cmdOpts),
-      type: cmdOpts.type !== undefined ? parseChoice(cmdOpts.type, '--type', RECIPIENT_TYPES) : undefined,
       email: cmdOpts.email,
       bounce_type: cmdOpts.bounceType !== undefined ? parseChoice(cmdOpts.bounceType, '--bounce-type', BOUNCE_TYPES) : undefined,
       url: cmdOpts.url,
     };
     const client = await requireClient();
+    let result = await client.listBroadcastRecipients(id, type, query);
+    if (cmdOpts.email !== undefined) {
+      const wanted = cmdOpts.email.toLowerCase();
+      const backwards = query.before !== undefined;
+      const data = [];
+      let page = result;
+      for (;;) {
+        data.push(...page.data.filter((row) => typeof row.email === 'string' && row.email.toLowerCase() === wanted));
+        const edge = backwards ? page.data[0] : page.data[page.data.length - 1];
+        if (!page.has_more || typeof edge?.id !== 'string') break;
+        page = await client.listBroadcastRecipients(id, type, {
+          ...query,
+          ...(backwards ? { before: edge.id } : { after: edge.id }),
+        });
+      }
+      result = { ...result, has_more: false, data };
+    }
     printList(
-      await client.listBroadcastRecipients(id, query),
+      result,
       ['contact_id', 'email', 'count', 'bounce_type', 'first_occurred_at'],
       opts,
       'No recipients found.',
+      query,
     );
   });
 
@@ -1252,6 +1276,7 @@ function registerBroadcastCommands(marketing: Command, program: Command): void {
         ['url', 'clicks', 'unique_clicks'],
         opts,
         'No clicked links found.',
+        query,
       );
     },
   );
@@ -1277,6 +1302,7 @@ function registerAutomationCommands(marketing: Command, program: Command): void 
       ['id', 'name', 'status', 'created_at', 'updated_at'],
       opts,
       'No automations found.',
+      query,
     );
   });
 
@@ -1391,6 +1417,7 @@ function registerAutomationCommands(marketing: Command, program: Command): void 
       ['id', 'status', 'contact_id', 'automation_version', 'started_at', 'completed_at'],
       opts,
       'No runs found.',
+      query,
     );
   });
 
@@ -1411,7 +1438,7 @@ function registerExportCommands(marketing: Command, program: Command): void {
     const opts = program.opts<OutputOptions>();
     const query = pageQuery(cmdOpts);
     const client = await requireClient();
-    printList(await client.listExports(query), ['id', 'type', 'status', 'rows', 'created_at'], opts, 'No exports found.');
+    printList(await client.listExports(query), ['id', 'type', 'status', 'rows', 'created_at'], opts, 'No exports found.', query);
   });
 
   exportsCmd
@@ -1523,6 +1550,7 @@ function registerAuditLogCommands(marketing: Command, program: Command): void {
         ['id', 'occurred_at', 'actor', 'action', 'resource'],
         opts,
         'No audit log entries found.',
+        query,
       );
     },
   );

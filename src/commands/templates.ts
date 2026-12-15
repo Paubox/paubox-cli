@@ -74,7 +74,7 @@ function registerFolderCommands(templates: Command, program: Command): void {
     const opts = program.opts<OutputOptions>();
     const query = pageQuery(cmdOpts);
     const client = await requireClient();
-    printList(await client.listTemplateFolders(query), ['id', 'name', 'created_at', 'updated_at'], opts, 'No template folders found.');
+    printList(await client.listTemplateFolders(query), ['id', 'name', 'created_at', 'updated_at'], opts, 'No template folders found.', query);
   });
 
   folders
@@ -84,7 +84,8 @@ function registerFolderCommands(templates: Command, program: Command): void {
     .action(async (cmdOpts: { name: string }) => {
       const opts = program.opts<OutputOptions>();
       const client = await requireClient();
-      printRef(await client.createTemplateFolder(cmdOpts.name), 'Template folder created', opts);
+      const result = await client.createTemplateFolder(cmdOpts.name);
+      printRef(result, `Template folder ${cell(result.name)} created`, opts);
     });
 
   folders
@@ -103,7 +104,8 @@ function registerFolderCommands(templates: Command, program: Command): void {
     .action(async (id: string, cmdOpts: { name: string }) => {
       const opts = program.opts<OutputOptions>();
       const client = await requireClient();
-      printRef(await client.updateTemplateFolder(id, cmdOpts.name), 'Template folder updated', opts);
+      const result = await client.updateTemplateFolder(id, cmdOpts.name);
+      printRef(result, `Template folder ${cell(result.name)} updated`, opts);
     });
 
   folders
@@ -135,6 +137,7 @@ export function registerTemplateCommands(program: Command): void {
       ['id', 'name', 'alias', 'status', 'current_version', 'updated_at'],
       opts,
       'No templates found.',
+      query,
     );
   });
 
@@ -146,7 +149,8 @@ export function registerTemplateCommands(program: Command): void {
         throw new ValidationError('Pass --html or --html-file.');
       }
       const client = await requireClient();
-      printRef(await client.createEmailTemplate(body), 'Template created', opts);
+      const result = await client.createEmailTemplate(body);
+      printRef(result, `Template ${cell(result.name)} created (${cell(result.status)})`, opts);
     },
   );
 
@@ -166,7 +170,8 @@ export function registerTemplateCommands(program: Command): void {
     const opts = program.opts<OutputOptions>();
     const body = requireChanges(templateBody(cmdOpts), 'the template options (see --help)');
     const client = await requireClient();
-    printRef(await client.updateEmailTemplate(template, body), 'Template updated', opts);
+    const result = await client.updateEmailTemplate(template, body);
+    printRef(result, `Template ${cell(result.name)} updated (${cell(result.status)})`, opts);
   });
 
   templates
@@ -195,7 +200,8 @@ export function registerTemplateCommands(program: Command): void {
     .action(async (template: string) => {
       const opts = program.opts<OutputOptions>();
       const client = await requireClient();
-      printRef(await client.duplicateEmailTemplate(template), 'Template created', opts);
+      const result = await client.duplicateEmailTemplate(template);
+      printRef(result, `Template ${cell(result.name)} created`, opts);
     });
 
   templates
@@ -234,6 +240,7 @@ export function registerTemplateCommands(program: Command): void {
         ['id', 'version', 'subject', 'published', 'created_at'],
         opts,
         'No versions found.',
+        query,
       );
     },
   );

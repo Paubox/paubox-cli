@@ -454,12 +454,12 @@ paubox marketing broadcasts send <broadcastId> --scheduled-at "in 2 hours"
 
 Conventions shared by every subcommand:
 
-- **Ids** are UUIDs. Contacts can also be addressed by email, event definitions by name.
-- **Lists** print a table, newest first. They take `--limit <n>` (1-100, default 20), `--after <id>` (the next, older page) and `--before <id>` (the previous page). When there is more, the last line says `More results: --after <id>`. With `--json` you get the API's `{"object":"list","has_more":...,"data":[...]}` as is.
-- **Creates and updates** print the new id. With `--json` you get `{"object","id"}`. **Deletes** print `{"object","id","deleted":true}` under `--json`.
+- **Ids** are UUIDs. Contacts can also be addressed by email, event definitions by name. An empty value, `.` or `..` is rejected before any request is sent (it would otherwise resolve to a different path, so `contacts remove-segment <contact> ..` would delete the contact), and every other value is percent-encoded, a space as `%20`.
+- **Lists** print a table, newest first. They take `--limit <n>` (1-100, default 20), `--after <id>` (the next, older page) and `--before <id>` (the previous page). When there is more, the last line names the next page in the direction you are going: `More results: --after <id>` (the last id shown), or `More results: --before <id>` (the first id shown) when you paged with `--before`. With `--json` you get the API's `{"object":"list","has_more":...,"data":[...]}` as is.
+- **Creates and updates** print the new id. With `--json` you get the API's response as is: `{"object","id"}` for most resources, but the full object for templates and template folders (create, update, duplicate), suppressions (create), exports (create) and contact imports (create and start). **Deletes** print `{"object","id","deleted":true}` under `--json`.
 - **JSON-valued flags** (`--properties`, `--filter`, `--steps`, `--column-map` and others) take JSON inline, or `@path` to read it from a file.
 - **Updates** send only the flags you pass, and refuse to run with none.
-- **Errors** carry the API's error `name` (`not_found`, `conflict`, `validation_error`, ...) as `error.name` under `--json`; see [Machine-readable errors](#machine-readable-errors).
+- **Errors** carry the API's error `name` (`not_found`, `conflict`, `validation_error`, ...) as `error.name` under `--json`. Auth failures on templates, template folders and suppressions use the older `{"errors":[{code,title,details}]}` format instead; then `error.name` is the `title`, with `details` and `code` alongside. See [Machine-readable errors](#machine-readable-errors).
 
 #### Contacts
 
@@ -586,7 +586,7 @@ paubox marketing broadcasts send <broadcastId> --scheduled-at "in 2 hours"
 | `broadcasts test <id>` | `--to <addresses...>` (required, up to 5), `--test-values <json>` | Send a test |
 | `broadcasts send <id>` | `--scheduled-at <time>`, `--expected-recipients-count <n>`, `-y, --yes` | Send now, or at an RFC 3339 time or `in <n> minutes\|hours\|days` |
 | `broadcasts cancel <id>` | | A scheduled broadcast goes back to draft; a sending one stops |
-| `broadcasts recipients <id>` | `--type <outcome>`, `--email`, `--bounce-type`, `--url`, paging | Recipients by outcome (`opened`, `clicked`, `bounced`, ...) |
+| `broadcasts recipients <id>` | `--type <outcome>` (required), `--email`, `--bounce-type`, `--url`, paging | Recipients by outcome (`sent`, `delivered`, `delivery_delayed`, `opened`, `clicked`, `bounced`, `complained`, `unsubscribed`, `suppressed`, `failed`, `canceled`). `--email` shows only that exact address (ignoring case): the API matches any address containing the value, so the CLI follows every page of those matches and keeps the exact ones |
 | `broadcasts clicked-links <id>` | paging | Links with total and unique clicks |
 
 #### Automations
@@ -634,7 +634,7 @@ The unsubscribe page logo upload and brands are in the API contract but not yet 
 
 ### `paubox templates`
 
-Email API templates, with drafts, numbered versions, publishing and rendering. Broadcasts (`--template-id`) and automation `send_email` steps send these. They are addressed by id or alias. (`paubox.toml`'s `[[templates]]` section manages the older dynamic Handlebars templates, which are separate.)
+Email API templates, with drafts, numbered versions, publishing and rendering. Broadcasts (`--template-id`) and automation `send_email` steps send these. They are addressed by id or alias. (`paubox.toml`'s `[[templates]]` section manages the older dynamic Handlebars templates, which are separate.) Paging, ids, errors and `--json` work as described for [`paubox marketing`](#paubox-marketing); create, update, duplicate, publish and revert return the full template (and folder create and update the full folder) under `--json`.
 
 ```bash
 paubox templates create --name Welcome --alias welcome --subject "Welcome, {{contact.first_name}}" --html-file welcome.html
@@ -665,7 +665,7 @@ paubox templates revert welcome <versionId>
 
 ### `paubox suppressions`
 
-The Email API's suppression list: addresses it will not send to, checked on every send, marketing or transactional.
+The Email API's suppression list: addresses it will not send to, checked on every send, marketing or transactional. Paging, ids, errors and `--json` work as described for [`paubox marketing`](#paubox-marketing); `create` returns the full suppression.
 
 ```bash
 paubox suppressions list --reason hard_bounce
@@ -841,7 +841,7 @@ paubox --json send --to bad@ --from me@example.com --subject Hi --text Hello
 }
 ```
 
-When the API names its error, `name` carries it, so a script can branch on it rather than on the message. The marketing, template and suppression endpoints always do (`missing_api_key`, `invalid_api_key`, `forbidden`, `not_found`, `conflict`, `validation_error`, `internal_server_error`, `service_unavailable`):
+When the API names its error, `name` carries it, so a script can branch on it rather than on the message. The marketing resources (contacts, contact properties, imports, segments, topics, events, broadcasts, automations, exports, audit log, settings) always answer with `{"statusCode","name","message"}` (`missing_api_key`, `invalid_api_key`, `forbidden`, `not_found`, `conflict`, `validation_error`, `internal_server_error`, `service_unavailable`), and so do templates, template folders and suppressions apart from auth failures:
 
 ```json
 {
@@ -851,6 +851,23 @@ When the API names its error, `name` carries it, so a script can branch on it ra
     "status": 409,
     "request_id": "pbcli-9f1c2d3e-4b5a-6789-abcd-ef0123456789",
     "name": "conflict"
+  }
+}
+```
+
+A bad key on a marketing resource is a 403 `invalid_api_key`. On templates, template folders and suppressions, a bad key or an inactive account is a 401 in the Email API's older format, `{"errors":[{"code":401,"title":"Invalid Access Token","details":"Access token is missing or does not match endpoint username"}]}`. Then `name` is the `title`, and `details` and `code` are passed through:
+
+```json
+{
+  "error": {
+    "type": "auth",
+    "message": "The Paubox API key was rejected: Access token is missing or does not match endpoint username",
+    "status": 401,
+    "request_id": "pbcli-9f1c2d3e-4b5a-6789-abcd-ef0123456789",
+    "name": "Invalid Access Token",
+    "details": "Access token is missing or does not match endpoint username",
+    "code": 401,
+    "suggestion": "Confirm the key with `paubox auth status`, then re-run `paubox auth login`. Note this endpoint needs an Email API key, not a scoped key from `auth set-forms-key`."
   }
 }
 ```

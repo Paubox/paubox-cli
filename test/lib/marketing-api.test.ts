@@ -1,5 +1,5 @@
 import { PauboxApiClient } from '../../src/lib/api';
-import { ApiError, AuthError } from '../../src/lib/errors';
+import { ApiError, AuthError, ValidationError } from '../../src/lib/errors';
 import { fakeResponse } from '../helpers/fake-response';
 
 const BASE = 'https://api.paubox.com/v1/email';
@@ -117,7 +117,12 @@ const CASES: Case[] = [
     { scheduled_at: 'in 2 hours', expected_recipients_count: 1200 },
   ],
   ['cancelBroadcast', [ID], 'POST', `/broadcasts/${ID}/cancel`],
-  ['listBroadcastRecipients', [ID, { type: 'opened' }], 'GET', `/broadcasts/${ID}/recipients?type=opened`],
+  [
+    'listBroadcastRecipients',
+    [ID, 'opened', { email: 'jane@example.com' }],
+    'GET',
+    `/broadcasts/${ID}/recipients?email=jane%40example.com&type=opened`,
+  ],
   ['listBroadcastClickedLinks', [ID], 'GET', `/broadcasts/${ID}/clicked-links`],
   ['listAutomations', [{ status: 'enabled' }], 'GET', '/automations?status=enabled'],
   ['createAutomation', [{ name: 'Follow-up' }], 'POST', '/automations', { name: 'Follow-up' }],
@@ -265,6 +270,95 @@ describe('PauboxApiClient marketing', () => {
 
     const invalid = clientWith(403, { statusCode: 403, name: 'invalid_api_key', message: 'invalid API key' });
     await expect(invalid.client.listSegments()).rejects.toMatchObject({ kind: 'auth', apiName: 'invalid_api_key' });
+  });
+
+  it('maps the real 403 invalid_api_key body from a marketing resource', async () => {
+    const { client } = clientWith(403, { statusCode: 403, name: 'invalid_api_key', message: 'API key is invalid' });
+
+    const err = (await client.listContacts().catch((e: unknown) => e)) as AuthError;
+
+    expect(err).toBeInstanceOf(AuthError);
+    expect(err.message).toBe('List contacts failed (403 Forbidden): API key is invalid');
+    expect(err.toJson().error).toMatchObject({ type: 'auth', status: 403, name: 'invalid_api_key' });
+    expect(err.toJson().error).not.toHaveProperty('details');
+  });
+
+  it.each([
+    ['listEmailTemplates', []],
+    ['createTemplateFolder', ['Onboarding']],
+    ['listSuppressions', []],
+  ] as [string, unknown[]][])('maps the real 401 errors[] body from %s, falling back to title, details and code', async (name, args) => {
+    const body = {
+      errors: [
+        {
+          code: 401,
+          details: 'Access token is missing or does not match endpoint username',
+          title: 'Invalid Access Token',
+        },
+      ],
+    };
+    const { client } = clientWith(401, body);
+    const fn = (client as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)[name];
+
+    const err = (await fn.apply(client, args).catch((e: unknown) => e)) as AuthError;
+
+    expect(err).toBeInstanceOf(AuthError);
+    expect(err.message).toBe(
+      'The Paubox API key was rejected: Access token is missing or does not match endpoint username',
+    );
+    expect(err.apiName).toBe('Invalid Access Token');
+    expect(err.toJson().error).toMatchObject({
+      type: 'auth',
+      status: 401,
+      name: 'Invalid Access Token',
+      details: 'Access token is missing or does not match endpoint username',
+      code: 401,
+    });
+  });
+
+  it('returns full objects from template, folder, suppression, export and import creates', async () => {
+    const template = { object: 'template', id: ID, name: 'Welcome', alias: 'welcome', status: 'draft', html: '<p>Hi</p>' };
+    await expect(clientWith(201, template).client.createEmailTemplate({ name: 'Welcome' })).resolves.toEqual(template);
+
+    const folder = { object: 'template_folder', id: ID, name: 'Onboarding', created_at: 'x', updated_at: 'x' };
+    await expect(clientWith(201, folder).client.createTemplateFolder('Onboarding')).resolves.toEqual(folder);
+
+    const suppression = { object: 'suppression', id: ID, email: 'a@example.com', reason: 'manual', origin: 'manual' };
+    await expect(clientWith(201, suppression).client.createSuppression({ email: 'a@example.com' })).resolves.toEqual(
+      suppression,
+    );
+
+    const exp = { object: 'export', id: ID, type: 'contacts', layout: 'standard', status: 'queued', created_at: 'x' };
+    await expect(clientWith(202, exp).client.createExport({ type: 'contacts' })).resolves.toEqual(exp);
+
+    const imp = { object: 'contact_import', id: ID, status: 'awaiting_upload', upload: { url: 'https://u', method: 'PUT' } };
+    await expect(clientWith(201, imp).client.createContactImport({ file_name: 'c.csv' })).resolves.toEqual(imp);
+  });
+
+  it.each([
+    ['removeContactFromSegment', ['c1', '..']],
+    ['removeContactFromSegment', ['c1', '.']],
+    ['unlinkSegmentForm', ['s', '..']],
+    ['getContact', ['']],
+    ['deleteSegment', ['..']],
+    ['getEmailTemplate', ['.']],
+    ['deleteSuppression', ['..']],
+    ['cancelScheduledMessage', ['..']],
+    ['deleteDomain', ['..']],
+  ] as [string, unknown[]][])('%s rejects %j before sending anything', async (name, args) => {
+    const { client, fetchFn } = clientWith(200, {});
+    const fn = (client as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)[name];
+
+    await expect(fn.apply(client, args)).rejects.toThrow(ValidationError);
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it('percent-encodes spaces and slashes in path segments as %20 and %2F', async () => {
+    const { client, fetchFn } = clientWith(200, {});
+
+    await client.getEvent('plan upgraded/v2');
+
+    expect(fetchFn.mock.calls[0][0]).toBe(`${BASE}/events/plan%20upgraded%2Fv2`);
   });
 
   it('refuses to send without a stored Email API key', async () => {

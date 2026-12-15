@@ -6,13 +6,16 @@ import type { FetchFn } from './http';
 import type {
   AddedDomain,
   AttachmentOption,
+  ContactImport,
   CreateMailboxOptions,
   DataResponse,
   DownloadedAttachment,
   DynamicTemplate,
+  EmailTemplate,
   ListReceivedEmailsParams,
   MarketingBody,
   MarketingDeleted,
+  MarketingExport,
   MarketingList,
   MarketingQuery,
   MarketingRecord,
@@ -31,6 +34,8 @@ import type {
   SendEmailResponse,
   SendRequestOptions,
   SendingDomain,
+  Suppression,
+  TemplateFolder,
 } from '../types';
 
 const MIME_TYPES: Record<string, string> = {
@@ -83,6 +88,12 @@ function marketingQuery(query: MarketingQuery | undefined): string {
 }
 
 function seg(value: string): string {
+  if (value === '' || value === '.' || value === '..') {
+    throw new ValidationError(
+      `"${value}" cannot be used as an id, email or name in a request path.`,
+      'Pass the real id, email or name. Empty values, "." and ".." are rejected before any request is sent.',
+    );
+  }
   return encodeURIComponent(value);
 }
 
@@ -264,7 +275,7 @@ export class PauboxApiClient {
 
   async getScheduledMessage(sourceTrackingId: string): Promise<ScheduledMessageResponse> {
     const response = await this.http.request(
-      `${this.baseUrl}/schedule/${encodeURIComponent(sourceTrackingId)}`,
+      `${this.baseUrl}/schedule/${seg(sourceTrackingId)}`,
       {},
       {
         operation: 'Get scheduled message',
@@ -279,7 +290,7 @@ export class PauboxApiClient {
     scheduledAt: string,
   ): Promise<ScheduledMessageResponse> {
     const response = await this.http.request(
-      `${this.baseUrl}/schedule/${encodeURIComponent(sourceTrackingId)}`,
+      `${this.baseUrl}/schedule/${seg(sourceTrackingId)}`,
       { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({ scheduled_at: scheduledAt }) },
       {
         operation: 'Reschedule message',
@@ -291,7 +302,7 @@ export class PauboxApiClient {
 
   async cancelScheduledMessage(sourceTrackingId: string): Promise<ScheduledMessageResponse> {
     const response = await this.http.request(
-      `${this.baseUrl}/schedule/${encodeURIComponent(sourceTrackingId)}/cancel`,
+      `${this.baseUrl}/schedule/${seg(sourceTrackingId)}/cancel`,
       { method: 'POST' },
       {
         operation: 'Cancel scheduled message',
@@ -318,7 +329,7 @@ export class PauboxApiClient {
 
   async getDomain(id: string): Promise<DataResponse<SendingDomain>> {
     const response = await this.http.request(
-      `${this.baseUrl}/domains/${encodeURIComponent(id)}`,
+      `${this.baseUrl}/domains/${seg(id)}`,
       {},
       { operation: 'Get domain', hints: { 404: DOMAIN_NOT_FOUND_HINT } },
     );
@@ -327,7 +338,7 @@ export class PauboxApiClient {
 
   async verifyDomain(id: string): Promise<DataResponse<SendingDomain>> {
     const response = await this.http.request(
-      `${this.baseUrl}/domains/${encodeURIComponent(id)}/verify`,
+      `${this.baseUrl}/domains/${seg(id)}/verify`,
       { method: 'POST' },
       { operation: 'Verify domain', hints: { 404: DOMAIN_NOT_FOUND_HINT } },
     );
@@ -336,7 +347,7 @@ export class PauboxApiClient {
 
   async deleteDomain(id: string): Promise<void> {
     await this.http.request(
-      `${this.baseUrl}/domains/${encodeURIComponent(id)}`,
+      `${this.baseUrl}/domains/${seg(id)}`,
       { method: 'DELETE' },
       { operation: 'Delete domain', hints: { 403: DOMAIN_FULL_ACCESS_HINT, 404: DOMAIN_NOT_FOUND_HINT } },
     );
@@ -367,7 +378,7 @@ export class PauboxApiClient {
 
   async updateTemplate(id: number, changes: { name?: string; body?: string }): Promise<DynamicTemplate> {
     const response = await this.http.request(
-      `${this.baseUrl}/dynamic_templates/${encodeURIComponent(String(id))}`,
+      `${this.baseUrl}/dynamic_templates/${seg(String(id))}`,
       { method: 'PATCH', body: templateForm(changes.name, changes.body) },
       { operation: 'Update template', hints: { 404: TEMPLATE_NOT_FOUND_HINT, 422: TEMPLATE_INVALID_HINT } },
     );
@@ -376,7 +387,7 @@ export class PauboxApiClient {
 
   async deleteTemplate(id: number): Promise<void> {
     await this.http.request(
-      `${this.baseUrl}/dynamic_templates/${encodeURIComponent(String(id))}`,
+      `${this.baseUrl}/dynamic_templates/${seg(String(id))}`,
       { method: 'DELETE' },
       { operation: 'Delete template', hints: { 404: TEMPLATE_NOT_FOUND_HINT } },
     );
@@ -414,7 +425,7 @@ export class PauboxApiClient {
 
   async getReceivingDomain(id: string): Promise<DataResponse<ReceivingDomain>> {
     const response = await this.receivingRequest(
-      `/receiving/domains/${encodeURIComponent(id)}`,
+      `/receiving/domains/${seg(id)}`,
       undefined,
       'Get receiving domain',
       'Run `paubox receiving domains list` to see the domains on this account.',
@@ -424,7 +435,7 @@ export class PauboxApiClient {
 
   async deleteReceivingDomain(id: string): Promise<void> {
     await this.receivingRequest(
-      `/receiving/domains/${encodeURIComponent(id)}`,
+      `/receiving/domains/${seg(id)}`,
       { method: 'DELETE' },
       'Delete receiving domain',
       'Run `paubox receiving domains list` to see the domains on this account.',
@@ -433,7 +444,7 @@ export class PauboxApiClient {
 
   async listMailboxes(domainId: string): Promise<DataResponse<ReceivingMailbox[]>> {
     const response = await this.receivingRequest(
-      `/receiving/domains/${encodeURIComponent(domainId)}/mailboxes`,
+      `/receiving/domains/${seg(domainId)}/mailboxes`,
       undefined,
       'List mailboxes',
       'Run `paubox receiving domains list` to check the domain ID.',
@@ -446,7 +457,7 @@ export class PauboxApiClient {
     options: CreateMailboxOptions,
   ): Promise<DataResponse<ReceivingMailbox>> {
     const response = await this.receivingRequest(
-      `/receiving/domains/${encodeURIComponent(domainId)}/mailboxes`,
+      `/receiving/domains/${seg(domainId)}/mailboxes`,
       { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(options) },
       'Create mailbox',
       'Run `paubox receiving domains list` to check the domain ID.',
@@ -456,7 +467,7 @@ export class PauboxApiClient {
 
   async getMailbox(domainId: string, mailboxId: string): Promise<DataResponse<ReceivingMailbox>> {
     const response = await this.receivingRequest(
-      `/receiving/domains/${encodeURIComponent(domainId)}/mailboxes/${encodeURIComponent(mailboxId)}`,
+      `/receiving/domains/${seg(domainId)}/mailboxes/${seg(mailboxId)}`,
       undefined,
       'Get mailbox',
       'Run `paubox receiving mailboxes list <domainId>` to see the mailboxes on this domain.',
@@ -466,7 +477,7 @@ export class PauboxApiClient {
 
   async deleteMailbox(domainId: string, mailboxId: string): Promise<void> {
     await this.receivingRequest(
-      `/receiving/domains/${encodeURIComponent(domainId)}/mailboxes/${encodeURIComponent(mailboxId)}`,
+      `/receiving/domains/${seg(domainId)}/mailboxes/${seg(mailboxId)}`,
       { method: 'DELETE' },
       'Delete mailbox',
       'Run `paubox receiving mailboxes list <domainId>` to see the mailboxes on this domain.',
@@ -489,7 +500,7 @@ export class PauboxApiClient {
 
   async getReceivedEmail(emailId: string): Promise<DataResponse<ReceivedEmail>> {
     const response = await this.receivingRequest(
-      `/receiving/${encodeURIComponent(emailId)}`,
+      `/receiving/${seg(emailId)}`,
       undefined,
       'Get received email',
       STALE_EMAIL_ID_HINT,
@@ -499,7 +510,7 @@ export class PauboxApiClient {
 
   async downloadAttachment(emailId: string, attachmentId: string): Promise<DownloadedAttachment> {
     const response = await this.receivingRequest(
-      `/receiving/${encodeURIComponent(emailId)}/attachments/${encodeURIComponent(attachmentId)}`,
+      `/receiving/${seg(emailId)}/attachments/${seg(attachmentId)}`,
       undefined,
       'Download attachment',
       STALE_ATTACHMENT_ID_HINT,
@@ -533,49 +544,49 @@ export class PauboxApiClient {
     return response.json() as Promise<T>;
   }
 
-  listContacts(query?: MarketingQuery): Promise<MarketingList> {
+  async listContacts(query?: MarketingQuery): Promise<MarketingList> {
     return this.marketing('GET', '/contacts', 'List contacts', { query });
   }
 
-  createContact(body: MarketingBody): Promise<MarketingRef> {
+  async createContact(body: MarketingBody): Promise<MarketingRef> {
     return this.marketing('POST', '/contacts', 'Create contact', { body });
   }
 
-  getContact(contact: string): Promise<MarketingRecord> {
+  async getContact(contact: string): Promise<MarketingRecord> {
     return this.marketing('GET', `/contacts/${seg(contact)}`, 'Get contact', { notFound: CONTACT_NOT_FOUND_HINT });
   }
 
-  updateContact(contact: string, body: MarketingBody): Promise<MarketingRef> {
+  async updateContact(contact: string, body: MarketingBody): Promise<MarketingRef> {
     return this.marketing('PATCH', `/contacts/${seg(contact)}`, 'Update contact', {
       body,
       notFound: CONTACT_NOT_FOUND_HINT,
     });
   }
 
-  deleteContact(contact: string): Promise<MarketingDeleted> {
+  async deleteContact(contact: string): Promise<MarketingDeleted> {
     return this.marketing('DELETE', `/contacts/${seg(contact)}`, 'Delete contact', { notFound: CONTACT_NOT_FOUND_HINT });
   }
 
-  restoreContact(contact: string): Promise<MarketingRef> {
+  async restoreContact(contact: string): Promise<MarketingRef> {
     return this.marketing('POST', `/contacts/${seg(contact)}/restore`, 'Restore contact', {
       notFound: 'Run `paubox marketing contacts list --deleted` to see the contacts that can be restored.',
     });
   }
 
-  listContactSegments(contact: string, query?: MarketingQuery): Promise<MarketingList> {
+  async listContactSegments(contact: string, query?: MarketingQuery): Promise<MarketingList> {
     return this.marketing('GET', `/contacts/${seg(contact)}/segments`, 'List contact segments', {
       query,
       notFound: CONTACT_NOT_FOUND_HINT,
     });
   }
 
-  addContactToSegment(contact: string, segmentId: string): Promise<MarketingRecord> {
+  async addContactToSegment(contact: string, segmentId: string): Promise<MarketingRecord> {
     return this.marketing('POST', `/contacts/${seg(contact)}/segments/${seg(segmentId)}`, 'Add contact to segment', {
       notFound: CONTACT_NOT_FOUND_HINT,
     });
   }
 
-  removeContactFromSegment(contact: string, segmentId: string): Promise<MarketingRecord> {
+  async removeContactFromSegment(contact: string, segmentId: string): Promise<MarketingRecord> {
     return this.marketing(
       'DELETE',
       `/contacts/${seg(contact)}/segments/${seg(segmentId)}`,
@@ -584,436 +595,436 @@ export class PauboxApiClient {
     );
   }
 
-  listContactTopics(contact: string, query?: MarketingQuery): Promise<MarketingList> {
+  async listContactTopics(contact: string, query?: MarketingQuery): Promise<MarketingList> {
     return this.marketing('GET', `/contacts/${seg(contact)}/topics`, 'List contact topics', {
       query,
       notFound: CONTACT_NOT_FOUND_HINT,
     });
   }
 
-  updateContactTopics(contact: string, topics: MarketingRecord[]): Promise<MarketingRef> {
+  async updateContactTopics(contact: string, topics: MarketingRecord[]): Promise<MarketingRef> {
     return this.marketing('PATCH', `/contacts/${seg(contact)}/topics`, 'Update contact topics', {
       body: { topics },
       notFound: CONTACT_NOT_FOUND_HINT,
     });
   }
 
-  listContactActivity(contact: string, query?: MarketingQuery): Promise<MarketingList> {
+  async listContactActivity(contact: string, query?: MarketingQuery): Promise<MarketingList> {
     return this.marketing('GET', `/contacts/${seg(contact)}/activity`, 'List contact activity', {
       query,
       notFound: CONTACT_NOT_FOUND_HINT,
     });
   }
 
-  getContactEngagement(contact: string): Promise<MarketingRecord> {
+  async getContactEngagement(contact: string): Promise<MarketingRecord> {
     return this.marketing('GET', `/contacts/${seg(contact)}/engagement`, 'Get contact engagement', {
       notFound: CONTACT_NOT_FOUND_HINT,
     });
   }
 
-  listContactConsentHistory(contact: string, query?: MarketingQuery): Promise<MarketingList> {
+  async listContactConsentHistory(contact: string, query?: MarketingQuery): Promise<MarketingList> {
     return this.marketing('GET', `/contacts/${seg(contact)}/consent-history`, 'List consent history', {
       query,
       notFound: CONTACT_NOT_FOUND_HINT,
     });
   }
 
-  listContactProperties(query?: MarketingQuery): Promise<MarketingList> {
+  async listContactProperties(query?: MarketingQuery): Promise<MarketingList> {
     return this.marketing('GET', '/contact-properties', 'List contact properties', { query });
   }
 
-  createContactProperty(body: MarketingBody): Promise<MarketingRef> {
+  async createContactProperty(body: MarketingBody): Promise<MarketingRef> {
     return this.marketing('POST', '/contact-properties', 'Create contact property', { body });
   }
 
-  getContactProperty(id: string): Promise<MarketingRecord> {
+  async getContactProperty(id: string): Promise<MarketingRecord> {
     return this.marketing('GET', `/contact-properties/${seg(id)}`, 'Get contact property');
   }
 
-  updateContactProperty(id: string, body: MarketingBody): Promise<MarketingRef> {
+  async updateContactProperty(id: string, body: MarketingBody): Promise<MarketingRef> {
     return this.marketing('PATCH', `/contact-properties/${seg(id)}`, 'Update contact property', { body });
   }
 
-  deleteContactProperty(id: string): Promise<MarketingDeleted> {
+  async deleteContactProperty(id: string): Promise<MarketingDeleted> {
     return this.marketing('DELETE', `/contact-properties/${seg(id)}`, 'Delete contact property');
   }
 
-  listContactImports(query?: MarketingQuery): Promise<MarketingList> {
+  async listContactImports(query?: MarketingQuery): Promise<MarketingList<ContactImport>> {
     return this.marketing('GET', '/contacts/imports', 'List contact imports', { query });
   }
 
-  createContactImport(body: MarketingBody | FormData): Promise<MarketingRecord> {
+  async createContactImport(body: MarketingBody | FormData): Promise<ContactImport> {
     return this.marketing('POST', '/contacts/imports', 'Create contact import', { body });
   }
 
-  getContactImport(id: string): Promise<MarketingRecord> {
+  async getContactImport(id: string): Promise<ContactImport> {
     return this.marketing('GET', `/contacts/imports/${seg(id)}`, 'Get contact import');
   }
 
-  previewContactImport(id: string): Promise<MarketingRecord> {
+  async previewContactImport(id: string): Promise<MarketingRecord> {
     return this.marketing('GET', `/contacts/imports/${seg(id)}/preview`, 'Preview contact import');
   }
 
-  startContactImport(id: string, body: MarketingBody): Promise<MarketingRecord> {
+  async startContactImport(id: string, body: MarketingBody): Promise<ContactImport> {
     return this.marketing('POST', `/contacts/imports/${seg(id)}/start`, 'Start contact import', { body });
   }
 
-  listSegments(query?: MarketingQuery): Promise<MarketingList> {
+  async listSegments(query?: MarketingQuery): Promise<MarketingList> {
     return this.marketing('GET', '/segments', 'List segments', { query });
   }
 
-  createSegment(body: MarketingBody): Promise<MarketingRef> {
+  async createSegment(body: MarketingBody): Promise<MarketingRef> {
     return this.marketing('POST', '/segments', 'Create segment', { body });
   }
 
-  previewSegment(filter: unknown): Promise<MarketingRecord> {
+  async previewSegment(filter: unknown): Promise<MarketingRecord> {
     return this.marketing('POST', '/segments/preview', 'Preview segment', { body: { filter } });
   }
 
-  getSegmentMetrics(query?: MarketingQuery): Promise<MarketingRecord> {
+  async getSegmentMetrics(query?: MarketingQuery): Promise<MarketingRecord> {
     return this.marketing('GET', '/segments/metrics', 'Get segment metrics', { query });
   }
 
-  getSegment(id: string): Promise<MarketingRecord> {
+  async getSegment(id: string): Promise<MarketingRecord> {
     return this.marketing('GET', `/segments/${seg(id)}`, 'Get segment', { notFound: SEGMENT_NOT_FOUND_HINT });
   }
 
-  updateSegment(id: string, body: MarketingBody): Promise<MarketingRef> {
+  async updateSegment(id: string, body: MarketingBody): Promise<MarketingRef> {
     return this.marketing('PATCH', `/segments/${seg(id)}`, 'Update segment', { body, notFound: SEGMENT_NOT_FOUND_HINT });
   }
 
-  deleteSegment(id: string): Promise<MarketingDeleted> {
+  async deleteSegment(id: string): Promise<MarketingDeleted> {
     return this.marketing('DELETE', `/segments/${seg(id)}`, 'Delete segment', { notFound: SEGMENT_NOT_FOUND_HINT });
   }
 
-  listSegmentContacts(id: string, query?: MarketingQuery): Promise<MarketingList> {
+  async listSegmentContacts(id: string, query?: MarketingQuery): Promise<MarketingList> {
     return this.marketing('GET', `/segments/${seg(id)}/contacts`, 'List segment contacts', {
       query,
       notFound: SEGMENT_NOT_FOUND_HINT,
     });
   }
 
-  linkSegmentForm(id: string, formId: string): Promise<MarketingRecord> {
+  async linkSegmentForm(id: string, formId: string): Promise<MarketingRecord> {
     return this.marketing('POST', `/segments/${seg(id)}/forms`, 'Link form to segment', {
       body: { form_id: formId },
       notFound: SEGMENT_NOT_FOUND_HINT,
     });
   }
 
-  unlinkSegmentForm(id: string, formId: string): Promise<MarketingRecord> {
+  async unlinkSegmentForm(id: string, formId: string): Promise<MarketingRecord> {
     return this.marketing('DELETE', `/segments/${seg(id)}/forms/${seg(formId)}`, 'Unlink form from segment', {
       notFound: SEGMENT_NOT_FOUND_HINT,
     });
   }
 
-  listTopics(query?: MarketingQuery): Promise<MarketingList> {
+  async listTopics(query?: MarketingQuery): Promise<MarketingList> {
     return this.marketing('GET', '/topics', 'List topics', { query });
   }
 
-  createTopic(body: MarketingBody): Promise<MarketingRef> {
+  async createTopic(body: MarketingBody): Promise<MarketingRef> {
     return this.marketing('POST', '/topics', 'Create topic', { body });
   }
 
-  getTopic(id: string): Promise<MarketingRecord> {
+  async getTopic(id: string): Promise<MarketingRecord> {
     return this.marketing('GET', `/topics/${seg(id)}`, 'Get topic');
   }
 
-  updateTopic(id: string, body: MarketingBody): Promise<MarketingRef> {
+  async updateTopic(id: string, body: MarketingBody): Promise<MarketingRef> {
     return this.marketing('PATCH', `/topics/${seg(id)}`, 'Update topic', { body });
   }
 
-  deleteTopic(id: string): Promise<MarketingDeleted> {
+  async deleteTopic(id: string): Promise<MarketingDeleted> {
     return this.marketing('DELETE', `/topics/${seg(id)}`, 'Delete topic');
   }
 
-  listEvents(query?: MarketingQuery): Promise<MarketingList> {
+  async listEvents(query?: MarketingQuery): Promise<MarketingList> {
     return this.marketing('GET', '/events', 'List events', { query });
   }
 
-  createEvent(body: MarketingBody): Promise<MarketingRef> {
+  async createEvent(body: MarketingBody): Promise<MarketingRef> {
     return this.marketing('POST', '/events', 'Create event', { body });
   }
 
-  sendEvent(body: MarketingBody): Promise<MarketingRecord> {
+  async sendEvent(body: MarketingBody): Promise<MarketingRecord> {
     return this.marketing('POST', '/events/send', 'Send event', { body, notFound: CONTACT_NOT_FOUND_HINT });
   }
 
-  getEvent(event: string): Promise<MarketingRecord> {
+  async getEvent(event: string): Promise<MarketingRecord> {
     return this.marketing('GET', `/events/${seg(event)}`, 'Get event');
   }
 
-  updateEvent(event: string, schema: MarketingRecord | null): Promise<MarketingRef> {
+  async updateEvent(event: string, schema: MarketingRecord | null): Promise<MarketingRef> {
     return this.marketing('PATCH', `/events/${seg(event)}`, 'Update event', { body: { schema } });
   }
 
-  deleteEvent(event: string): Promise<MarketingDeleted> {
+  async deleteEvent(event: string): Promise<MarketingDeleted> {
     return this.marketing('DELETE', `/events/${seg(event)}`, 'Delete event');
   }
 
-  listBroadcasts(query?: MarketingQuery): Promise<MarketingList> {
+  async listBroadcasts(query?: MarketingQuery): Promise<MarketingList> {
     return this.marketing('GET', '/broadcasts', 'List broadcasts', { query });
   }
 
-  createBroadcast(body: MarketingBody): Promise<MarketingRef> {
+  async createBroadcast(body: MarketingBody): Promise<MarketingRef> {
     return this.marketing('POST', '/broadcasts', 'Create broadcast', { body });
   }
 
-  getBroadcastMetrics(query?: MarketingQuery): Promise<MarketingRecord> {
+  async getBroadcastMetrics(query?: MarketingQuery): Promise<MarketingRecord> {
     return this.marketing('GET', '/broadcasts/metrics', 'Get broadcast metrics', { query });
   }
 
-  getBroadcast(id: string): Promise<MarketingRecord> {
+  async getBroadcast(id: string): Promise<MarketingRecord> {
     return this.marketing('GET', `/broadcasts/${seg(id)}`, 'Get broadcast', { notFound: BROADCAST_NOT_FOUND_HINT });
   }
 
-  updateBroadcast(id: string, body: MarketingBody): Promise<MarketingRef> {
+  async updateBroadcast(id: string, body: MarketingBody): Promise<MarketingRef> {
     return this.marketing('PATCH', `/broadcasts/${seg(id)}`, 'Update broadcast', {
       body,
       notFound: BROADCAST_NOT_FOUND_HINT,
     });
   }
 
-  deleteBroadcast(id: string): Promise<MarketingDeleted> {
+  async deleteBroadcast(id: string): Promise<MarketingDeleted> {
     return this.marketing('DELETE', `/broadcasts/${seg(id)}`, 'Delete broadcast', { notFound: BROADCAST_NOT_FOUND_HINT });
   }
 
-  duplicateBroadcast(id: string): Promise<MarketingRef> {
+  async duplicateBroadcast(id: string): Promise<MarketingRef> {
     return this.marketing('POST', `/broadcasts/${seg(id)}/duplicate`, 'Duplicate broadcast', {
       notFound: BROADCAST_NOT_FOUND_HINT,
     });
   }
 
-  getBroadcastAudience(id: string): Promise<MarketingRecord> {
+  async getBroadcastAudience(id: string): Promise<MarketingRecord> {
     return this.marketing('GET', `/broadcasts/${seg(id)}/audience`, 'Get broadcast audience', {
       notFound: BROADCAST_NOT_FOUND_HINT,
     });
   }
 
-  previewBroadcast(id: string, body: MarketingBody): Promise<MarketingRecord> {
+  async previewBroadcast(id: string, body: MarketingBody): Promise<MarketingRecord> {
     return this.marketing('POST', `/broadcasts/${seg(id)}/preview`, 'Preview broadcast', {
       body,
       notFound: BROADCAST_NOT_FOUND_HINT,
     });
   }
 
-  testBroadcast(id: string, body: MarketingBody): Promise<MarketingRecord> {
+  async testBroadcast(id: string, body: MarketingBody): Promise<MarketingRecord> {
     return this.marketing('POST', `/broadcasts/${seg(id)}/test`, 'Send test broadcast', {
       body,
       notFound: BROADCAST_NOT_FOUND_HINT,
     });
   }
 
-  sendBroadcast(id: string, body: MarketingBody): Promise<MarketingRef> {
+  async sendBroadcast(id: string, body: MarketingBody): Promise<MarketingRef> {
     return this.marketing('POST', `/broadcasts/${seg(id)}/send`, 'Send broadcast', {
       body,
       notFound: BROADCAST_NOT_FOUND_HINT,
     });
   }
 
-  cancelBroadcast(id: string): Promise<MarketingRef> {
+  async cancelBroadcast(id: string): Promise<MarketingRef> {
     return this.marketing('POST', `/broadcasts/${seg(id)}/cancel`, 'Cancel broadcast', {
       notFound: BROADCAST_NOT_FOUND_HINT,
     });
   }
 
-  listBroadcastRecipients(id: string, query?: MarketingQuery): Promise<MarketingList> {
+  async listBroadcastRecipients(id: string, type: string, query?: MarketingQuery): Promise<MarketingList> {
     return this.marketing('GET', `/broadcasts/${seg(id)}/recipients`, 'List broadcast recipients', {
-      query,
+      query: { ...query, type },
       notFound: BROADCAST_NOT_FOUND_HINT,
     });
   }
 
-  listBroadcastClickedLinks(id: string, query?: MarketingQuery): Promise<MarketingList> {
+  async listBroadcastClickedLinks(id: string, query?: MarketingQuery): Promise<MarketingList> {
     return this.marketing('GET', `/broadcasts/${seg(id)}/clicked-links`, 'List clicked links', {
       query,
       notFound: BROADCAST_NOT_FOUND_HINT,
     });
   }
 
-  listAutomations(query?: MarketingQuery): Promise<MarketingList> {
+  async listAutomations(query?: MarketingQuery): Promise<MarketingList> {
     return this.marketing('GET', '/automations', 'List automations', { query });
   }
 
-  createAutomation(body: MarketingBody): Promise<MarketingRef> {
+  async createAutomation(body: MarketingBody): Promise<MarketingRef> {
     return this.marketing('POST', '/automations', 'Create automation', { body });
   }
 
-  getAutomationMetrics(query?: MarketingQuery): Promise<MarketingRecord> {
+  async getAutomationMetrics(query?: MarketingQuery): Promise<MarketingRecord> {
     return this.marketing('GET', '/automations/metrics', 'Get automation metrics', { query });
   }
 
-  getAutomation(id: string): Promise<MarketingRecord> {
+  async getAutomation(id: string): Promise<MarketingRecord> {
     return this.marketing('GET', `/automations/${seg(id)}`, 'Get automation', { notFound: AUTOMATION_NOT_FOUND_HINT });
   }
 
-  updateAutomation(id: string, body: MarketingBody): Promise<MarketingRef> {
+  async updateAutomation(id: string, body: MarketingBody): Promise<MarketingRef> {
     return this.marketing('PATCH', `/automations/${seg(id)}`, 'Update automation', {
       body,
       notFound: AUTOMATION_NOT_FOUND_HINT,
     });
   }
 
-  deleteAutomation(id: string): Promise<MarketingDeleted> {
+  async deleteAutomation(id: string): Promise<MarketingDeleted> {
     return this.marketing('DELETE', `/automations/${seg(id)}`, 'Delete automation', {
       notFound: AUTOMATION_NOT_FOUND_HINT,
     });
   }
 
-  duplicateAutomation(id: string): Promise<MarketingRef> {
+  async duplicateAutomation(id: string): Promise<MarketingRef> {
     return this.marketing('POST', `/automations/${seg(id)}/duplicate`, 'Duplicate automation', {
       notFound: AUTOMATION_NOT_FOUND_HINT,
     });
   }
 
-  stopAutomation(id: string, body: MarketingBody): Promise<MarketingRef> {
+  async stopAutomation(id: string, body: MarketingBody): Promise<MarketingRef> {
     return this.marketing('POST', `/automations/${seg(id)}/stop`, 'Stop automation', {
       body,
       notFound: AUTOMATION_NOT_FOUND_HINT,
     });
   }
 
-  listAutomationRuns(id: string, query?: MarketingQuery): Promise<MarketingList> {
+  async listAutomationRuns(id: string, query?: MarketingQuery): Promise<MarketingList> {
     return this.marketing('GET', `/automations/${seg(id)}/runs`, 'List automation runs', {
       query,
       notFound: AUTOMATION_NOT_FOUND_HINT,
     });
   }
 
-  getAutomationRun(id: string, runId: string): Promise<MarketingRecord> {
+  async getAutomationRun(id: string, runId: string): Promise<MarketingRecord> {
     return this.marketing('GET', `/automations/${seg(id)}/runs/${seg(runId)}`, 'Get automation run', {
       notFound: `Run \`paubox marketing automations runs ${id}\` to see this automation's runs.`,
     });
   }
 
-  listExports(query?: MarketingQuery): Promise<MarketingList> {
+  async listExports(query?: MarketingQuery): Promise<MarketingList<MarketingExport>> {
     return this.marketing('GET', '/exports', 'List exports', { query });
   }
 
-  createExport(body: MarketingBody): Promise<MarketingRecord> {
+  async createExport(body: MarketingBody): Promise<MarketingExport> {
     return this.marketing('POST', '/exports', 'Create export', { body });
   }
 
-  getExport(id: string): Promise<MarketingRecord> {
+  async getExport(id: string): Promise<MarketingExport> {
     return this.marketing('GET', `/exports/${seg(id)}`, 'Get export');
   }
 
-  listAuditLog(query?: MarketingQuery): Promise<MarketingList> {
+  async listAuditLog(query?: MarketingQuery): Promise<MarketingList> {
     return this.marketing('GET', '/audit-log', 'List audit log', { query });
   }
 
-  getMarketingSettings(): Promise<MarketingRecord> {
+  async getMarketingSettings(): Promise<MarketingRecord> {
     return this.marketing('GET', '/settings', 'Get settings');
   }
 
-  updateMarketingSettings(body: MarketingBody): Promise<MarketingRecord> {
+  async updateMarketingSettings(body: MarketingBody): Promise<MarketingRecord> {
     return this.marketing('PATCH', '/settings', 'Update settings', { body });
   }
 
-  listEmailTemplates(query?: MarketingQuery): Promise<MarketingList> {
+  async listEmailTemplates(query?: MarketingQuery): Promise<MarketingList<EmailTemplate>> {
     return this.marketing('GET', '/templates', 'List templates', { query });
   }
 
-  createEmailTemplate(body: MarketingBody): Promise<MarketingRef> {
+  async createEmailTemplate(body: MarketingBody): Promise<EmailTemplate> {
     return this.marketing('POST', '/templates', 'Create template', { body });
   }
 
-  getEmailTemplate(template: string): Promise<MarketingRecord> {
+  async getEmailTemplate(template: string): Promise<EmailTemplate> {
     return this.marketing('GET', `/templates/${seg(template)}`, 'Get template', { notFound: EMAIL_TEMPLATE_NOT_FOUND_HINT });
   }
 
-  updateEmailTemplate(template: string, body: MarketingBody): Promise<MarketingRef> {
+  async updateEmailTemplate(template: string, body: MarketingBody): Promise<EmailTemplate> {
     return this.marketing('PATCH', `/templates/${seg(template)}`, 'Update template', {
       body,
       notFound: EMAIL_TEMPLATE_NOT_FOUND_HINT,
     });
   }
 
-  deleteEmailTemplate(template: string): Promise<MarketingDeleted> {
+  async deleteEmailTemplate(template: string): Promise<MarketingDeleted> {
     return this.marketing('DELETE', `/templates/${seg(template)}`, 'Delete template', {
       notFound: EMAIL_TEMPLATE_NOT_FOUND_HINT,
     });
   }
 
-  publishEmailTemplate(template: string): Promise<MarketingRecord> {
+  async publishEmailTemplate(template: string): Promise<EmailTemplate> {
     return this.marketing('POST', `/templates/${seg(template)}/publish`, 'Publish template', {
       notFound: EMAIL_TEMPLATE_NOT_FOUND_HINT,
     });
   }
 
-  duplicateEmailTemplate(template: string): Promise<MarketingRef> {
+  async duplicateEmailTemplate(template: string): Promise<EmailTemplate> {
     return this.marketing('POST', `/templates/${seg(template)}/duplicate`, 'Duplicate template', {
       notFound: EMAIL_TEMPLATE_NOT_FOUND_HINT,
     });
   }
 
-  renderEmailTemplate(template: string, body: MarketingBody): Promise<MarketingRecord> {
+  async renderEmailTemplate(template: string, body: MarketingBody): Promise<MarketingRecord> {
     return this.marketing('POST', `/templates/${seg(template)}/render`, 'Render template', {
       body,
       notFound: EMAIL_TEMPLATE_NOT_FOUND_HINT,
     });
   }
 
-  revertEmailTemplate(template: string, versionId: string): Promise<MarketingRecord> {
+  async revertEmailTemplate(template: string, versionId: string): Promise<EmailTemplate> {
     return this.marketing('POST', `/templates/${seg(template)}/revert`, 'Revert template', {
       body: { version_id: versionId },
       notFound: EMAIL_TEMPLATE_NOT_FOUND_HINT,
     });
   }
 
-  listEmailTemplateVersions(template: string, query?: MarketingQuery): Promise<MarketingList> {
+  async listEmailTemplateVersions(template: string, query?: MarketingQuery): Promise<MarketingList> {
     return this.marketing('GET', `/templates/${seg(template)}/versions`, 'List template versions', {
       query,
       notFound: EMAIL_TEMPLATE_NOT_FOUND_HINT,
     });
   }
 
-  getEmailTemplateVersion(template: string, versionId: string): Promise<MarketingRecord> {
+  async getEmailTemplateVersion(template: string, versionId: string): Promise<MarketingRecord> {
     return this.marketing('GET', `/templates/${seg(template)}/versions/${seg(versionId)}`, 'Get template version', {
       notFound: `Run \`paubox templates versions ${template}\` to see this template's versions.`,
     });
   }
 
-  listTemplateFolders(query?: MarketingQuery): Promise<MarketingList> {
+  async listTemplateFolders(query?: MarketingQuery): Promise<MarketingList<TemplateFolder>> {
     return this.marketing('GET', '/template-folders', 'List template folders', { query });
   }
 
-  createTemplateFolder(name: string): Promise<MarketingRef> {
+  async createTemplateFolder(name: string): Promise<TemplateFolder> {
     return this.marketing('POST', '/template-folders', 'Create template folder', { body: { name } });
   }
 
-  getTemplateFolder(id: string): Promise<MarketingRecord> {
+  async getTemplateFolder(id: string): Promise<TemplateFolder> {
     return this.marketing('GET', `/template-folders/${seg(id)}`, 'Get template folder');
   }
 
-  updateTemplateFolder(id: string, name: string): Promise<MarketingRef> {
+  async updateTemplateFolder(id: string, name: string): Promise<TemplateFolder> {
     return this.marketing('PATCH', `/template-folders/${seg(id)}`, 'Update template folder', { body: { name } });
   }
 
-  deleteTemplateFolder(id: string): Promise<MarketingDeleted> {
+  async deleteTemplateFolder(id: string): Promise<MarketingDeleted> {
     return this.marketing('DELETE', `/template-folders/${seg(id)}`, 'Delete template folder');
   }
 
-  listSuppressions(query?: MarketingQuery): Promise<MarketingList> {
+  async listSuppressions(query?: MarketingQuery): Promise<MarketingList<Suppression>> {
     return this.marketing('GET', '/suppressions', 'List suppressions', { query });
   }
 
-  createSuppression(body: MarketingBody): Promise<MarketingRecord> {
+  async createSuppression(body: MarketingBody): Promise<Suppression> {
     return this.marketing('POST', '/suppressions', 'Add suppression', { body });
   }
 
-  getSuppression(suppression: string): Promise<MarketingRecord> {
+  async getSuppression(suppression: string): Promise<Suppression> {
     return this.marketing('GET', `/suppressions/${seg(suppression)}`, 'Get suppression');
   }
 
-  deleteSuppression(suppression: string): Promise<MarketingDeleted> {
+  async deleteSuppression(suppression: string): Promise<MarketingDeleted> {
     return this.marketing('DELETE', `/suppressions/${seg(suppression)}`, 'Remove suppression');
   }
 
-  addSuppressions(emails: string[]): Promise<DataResponse<MarketingRecord[]>> {
+  async addSuppressions(emails: string[]): Promise<DataResponse<Suppression[]>> {
     return this.marketing('POST', '/suppressions/batch/add', 'Add suppressions', { body: { emails } });
   }
 
-  removeSuppressions(body: { emails: string[] } | { ids: string[] }): Promise<DataResponse<MarketingRecord[]>> {
+  async removeSuppressions(body: { emails: string[] } | { ids: string[] }): Promise<DataResponse<Suppression[]>> {
     return this.marketing('POST', '/suppressions/batch/remove', 'Remove suppressions', { body });
   }
 

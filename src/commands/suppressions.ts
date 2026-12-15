@@ -32,6 +32,7 @@ export function registerSuppressionCommands(program: Command): void {
       ['id', 'email', 'reason', 'origin', 'created_at'],
       opts,
       'No suppressions found.',
+      query,
     );
   });
 

@@ -80,6 +80,22 @@ describe('paubox marketing contacts', () => {
     expect(JSON.parse(output())).toEqual(list);
   });
 
+  it('points the next-page hint backwards when paging with --before', async () => {
+    mockMethod('listContacts', {
+      object: 'list',
+      has_more: true,
+      data: [
+        { id: ID, email: 'a@example.com' },
+        { id: ID2, email: 'b@example.com' },
+      ],
+    });
+
+    await run('marketing', 'contacts', 'list', '--before', '0192f0c4-0000-7000-8000-000000000009');
+
+    expect(output()).toContain(`More results: --before ${ID}`);
+    expect(output()).not.toContain('--after');
+  });
+
   it('rejects a --limit outside 1-100 and --after with --before before any request', async () => {
     const list = mockMethod('listContacts', {});
     await expect(run('marketing', 'contacts', 'list', '--limit', '101')).rejects.toThrow(/between 1 and 100/);
@@ -282,6 +298,28 @@ describe('paubox marketing segments', () => {
   });
 });
 
+describe('path segments', () => {
+  const { PauboxApiClient: ActualClient } = jest.requireActual<typeof import('../../src/lib/api')>('../../src/lib/api');
+
+  it.each([
+    ['contacts', 'remove-segment', 'c1', '..'],
+    ['contacts', 'remove-segment', 'c1', '.'],
+    ['segments', 'unlink-form', 's', '..'],
+    ['segments', 'delete', '..'],
+  ])('marketing %s %s %s %s fails locally without a request', async (...args: string[]) => {
+    const fetchFn = jest.fn();
+    MockPauboxApiClient.mockImplementationOnce(
+      () => new ActualClient({ apiKey: 'k' }, fetchFn as unknown as typeof fetch) as unknown as PauboxApiClient,
+    );
+
+    await expect(run('marketing', ...args)).rejects.toMatchObject({
+      kind: 'validation',
+      message: expect.stringContaining('cannot be used as an id, email or name in a request path'),
+    });
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+});
+
 describe('paubox marketing topics', () => {
   it('creates a topic', async () => {
     const create = mockMethod('createTopic', { object: 'topic', id: ID });
@@ -437,8 +475,68 @@ describe('paubox marketing broadcasts', () => {
 
     await run('marketing', 'broadcasts', 'recipients', ID, '--type', 'bounced', '--bounce-type', 'permanent');
 
-    expect(recipients).toHaveBeenCalledWith(ID, expect.objectContaining({ type: 'bounced', bounce_type: 'permanent' }));
+    expect(recipients).toHaveBeenCalledWith(ID, 'bounced', expect.objectContaining({ bounce_type: 'permanent' }));
     expect(output()).toContain('No recipients found.');
+  });
+
+  it('requires --type on recipients', async () => {
+    const recipients = mockMethod('listBroadcastRecipients', { object: 'list', has_more: false, data: [] });
+    const stderr = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const exit = jest.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+      throw new Error(`exit ${code}`);
+    }) as never);
+
+    try {
+      await expect(run('marketing', 'broadcasts', 'recipients', ID)).rejects.toThrow('exit 1');
+      expect(stderr.mock.calls.map((c: unknown[]) => c[0]).join('')).toContain("required option '--type <type>'");
+    } finally {
+      exit.mockRestore();
+      stderr.mockRestore();
+    }
+    expect(recipients).not.toHaveBeenCalled();
+  });
+
+  it('matches --email exactly, following pages of substring matches', async () => {
+    const recipients = mockMethod('listBroadcastRecipients', undefined);
+    recipients
+      .mockResolvedValueOnce({
+        object: 'list',
+        has_more: true,
+        data: [
+          { id: 'r1', email: 'ann@example.com' },
+          { id: 'r2', email: 'joann@example.com' },
+        ],
+      })
+      .mockResolvedValueOnce({
+        object: 'list',
+        has_more: false,
+        data: [{ id: 'r3', email: 'Ann@Example.com' }],
+      });
+
+    await run('--json', 'marketing', 'broadcasts', 'recipients', ID, '--type', 'opened', '--email', 'ann@example.com');
+
+    expect(recipients).toHaveBeenNthCalledWith(1, ID, 'opened', expect.objectContaining({ email: 'ann@example.com' }));
+    expect(recipients).toHaveBeenNthCalledWith(2, ID, 'opened', expect.objectContaining({ after: 'r2' }));
+    expect(JSON.parse(output())).toEqual({
+      object: 'list',
+      has_more: false,
+      data: [
+        { id: 'r1', email: 'ann@example.com' },
+        { id: 'r3', email: 'Ann@Example.com' },
+      ],
+    });
+  });
+
+  it('follows --before backwards when matching --email', async () => {
+    const recipients = mockMethod('listBroadcastRecipients', undefined);
+    recipients
+      .mockResolvedValueOnce({ object: 'list', has_more: true, data: [{ id: 'r5', email: 'x@example.com' }, { id: 'r6', email: 'y@example.com' }] })
+      .mockResolvedValueOnce({ object: 'list', has_more: false, data: [{ id: 'r4', email: 'y@example.com' }] });
+
+    await run('marketing', 'broadcasts', 'recipients', ID, '--type', 'sent', '--email', 'y@example.com', '--before', 'r7');
+
+    expect(recipients).toHaveBeenNthCalledWith(2, ID, 'sent', expect.objectContaining({ before: 'r5' }));
+    expect(output()).not.toContain('More results');
   });
 });
 
@@ -520,6 +618,23 @@ describe('paubox templates', () => {
     expect(create).toHaveBeenCalledWith({ name: 'Welcome', alias: 'welcome', html: '<p>Hi</p>' });
   });
 
+  it('prints the full template object returned by create under --json', async () => {
+    const template = { object: 'template', id: ID, name: 'Welcome', alias: 'welcome', status: 'draft', html: '<p>Hi</p>' };
+    mockMethod('createEmailTemplate', template);
+
+    await run('--json', 'templates', 'create', '--name', 'Welcome', '--html', '<p>Hi</p>');
+
+    expect(JSON.parse(output())).toEqual(template);
+  });
+
+  it('names the template in the create message', async () => {
+    mockMethod('createEmailTemplate', { object: 'template', id: ID, name: 'Welcome', status: 'draft' });
+
+    await run('templates', 'create', '--name', 'Welcome', '--html', '<p>Hi</p>');
+
+    expect(output()).toContain(`Template Welcome created (draft): ${ID}`);
+  });
+
   it('needs a body on create', async () => {
     await expect(run('templates', 'create', '--name', 'Welcome')).rejects.toThrow(/--html or --html-file/);
   });
@@ -540,13 +655,14 @@ describe('paubox templates', () => {
   });
 
   it('manages folders', async () => {
-    const create = mockMethod('createTemplateFolder', { object: 'template_folder', id: ID });
+    const create = mockMethod('createTemplateFolder', { object: 'template_folder', id: ID, name: 'Onboarding' });
     const list = mockMethod('listTemplateFolders', { object: 'list', has_more: false, data: [{ id: ID, name: 'Onboarding' }] });
 
     await run('templates', 'folders', 'create', '--name', 'Onboarding');
     await run('templates', 'folders', 'list');
 
     expect(create).toHaveBeenCalledWith('Onboarding');
+    expect(output()).toContain(`Template folder Onboarding created: ${ID}`);
     expect(list).toHaveBeenCalled();
     expect(output()).toContain('Onboarding');
   });

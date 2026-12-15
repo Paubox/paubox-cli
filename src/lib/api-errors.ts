@@ -120,13 +120,32 @@ export function extractMessage(body: string): string | null {
   return collapse(body);
 }
 
-function errorName(body: string): string | undefined {
+interface ErrorFields {
+  name?: string;
+  details?: string;
+  code?: number | string;
+}
+
+function nonEmpty(value: unknown): string | undefined {
+  return typeof value === 'string' && value !== '' ? value : undefined;
+}
+
+function errorFields(body: string): ErrorFields {
+  let parsed: unknown;
   try {
-    const parsed = JSON.parse(body) as { name?: unknown } | null;
-    return typeof parsed?.name === 'string' && parsed.name !== '' ? parsed.name : undefined;
+    parsed = JSON.parse(body);
   } catch {
-    return undefined;
+    return {};
   }
+  if (typeof parsed !== 'object' || parsed === null) return {};
+  const obj = parsed as Record<string, unknown>;
+  const name = nonEmpty(obj.name);
+  if (name) return { name };
+  const first = Array.isArray(obj.errors) ? (obj.errors[0] as unknown) : undefined;
+  if (typeof first !== 'object' || first === null) return {};
+  const entry = first as Record<string, unknown>;
+  const code = typeof entry.code === 'number' || typeof entry.code === 'string' ? entry.code : undefined;
+  return { name: nonEmpty(entry.title), details: nonEmpty(entry.details), code };
 }
 
 /**
@@ -186,11 +205,13 @@ export async function throwForResponse(response: Response, ctx: ErrorContext): P
   const detail = extractMessage(body);
   const hint = ctx.hints?.[status];
 
-  const name = errorName(body);
+  const fields = errorFields(body);
 
   const fail = (err: PauboxError): never => {
     err.requestId = ctx.requestId;
-    err.apiName = name;
+    err.apiName = fields.name;
+    err.apiDetails = fields.details;
+    err.apiCode = fields.code;
     throw err;
   };
 

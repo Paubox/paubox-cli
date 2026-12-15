@@ -117,6 +117,7 @@ export function printList(
   columns: string[],
   opts: OutputOptions,
   emptyMessage: string,
+  query: Record<string, unknown> = {},
 ): void {
   if (opts.json) {
     printJson(result);
@@ -127,8 +128,9 @@ export function printList(
     return;
   }
   printTable(result.data.map((row) => Object.fromEntries(columns.map((column) => [column, cell(row[column])]))));
-  const last = result.data[result.data.length - 1];
-  if (result.has_more && typeof last.id === 'string') {
-    printInfo(`More results: --after ${oneLine(last.id)}`, opts);
+  const backwards = query.before !== undefined;
+  const edge = backwards ? result.data[0] : result.data[result.data.length - 1];
+  if (result.has_more && typeof edge.id === 'string') {
+    printInfo(`More results: ${backwards ? '--before' : '--after'} ${oneLine(edge.id)}`, opts);
   }
 }
