@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.6.0](https://github.com/Paubox/paubox-cli/compare/paubox-cli-v2.5.1...paubox-cli-v2.6.0) (2026-12-15)
+
+
+### Features
+
+* Marketing commands on the Email API (contacts, segments, broadcasts, automations, templates, suppressions) ([#85](https://github.com/Paubox/paubox-cli/issues/85)) ([d032223](https://github.com/Paubox/paubox-cli/commit/d032223e0cb990cac4720650089c149512bb7943))
+
 ## [2.5.1](https://github.com/Paubox/paubox-cli/compare/paubox-cli-v2.5.0...paubox-cli-v2.5.1) (2026-12-10)
 
 
