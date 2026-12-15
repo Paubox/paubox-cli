@@ -93,3 +93,44 @@ export function printTable(rows: Record<string, string>[]): void {
     process.stdout.write(keys.map((k, i) => (row[k] ?? '').padEnd(widths[i])).join('  ') + '\n');
   }
 }
+
+export function cell(value: unknown): string {
+  if (value === undefined || value === null) return '';
+  if (typeof value === 'object') return oneLine(JSON.stringify(value));
+  return oneLine(String(value));
+}
+
+export function printRecord(record: Record<string, unknown>, opts: OutputOptions): void {
+  if (opts.json) {
+    printJson(record);
+    return;
+  }
+  const keys = Object.keys(record).filter((key) => key !== 'object');
+  const width = Math.max(0, ...keys.map((key) => key.length)) + 1;
+  for (const key of keys) {
+    printInfo(`${`${key}:`.padEnd(width)} ${cell(record[key])}`, opts);
+  }
+}
+
+export function printList(
+  result: { data: Record<string, unknown>[]; has_more?: boolean },
+  columns: string[],
+  opts: OutputOptions,
+  emptyMessage: string,
+  query: Record<string, unknown> = {},
+): void {
+  if (opts.json) {
+    printJson(result);
+    return;
+  }
+  if (result.data.length === 0) {
+    printInfo(emptyMessage, opts);
+    return;
+  }
+  printTable(result.data.map((row) => Object.fromEntries(columns.map((column) => [column, cell(row[column])]))));
+  const backwards = query.before !== undefined;
+  const edge = backwards ? result.data[0] : result.data[result.data.length - 1];
+  if (result.has_more && typeof edge.id === 'string') {
+    printInfo(`More results: ${backwards ? '--before' : '--after'} ${oneLine(edge.id)}`, opts);
+  }
+}

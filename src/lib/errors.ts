@@ -24,6 +24,9 @@ export interface ErrorJson {
     message: string;
     status?: number;
     request_id?: string;
+    name?: string;
+    details?: string;
+    code?: number | string;
     suggestion?: string;
     /** Present on validation errors: one entry per failed field. */
     problems?: string[];
@@ -39,6 +42,12 @@ export class PauboxError extends Error {
    * to the error, and errors are also raised before any request is made.
    */
   requestId?: string;
+
+  apiName?: string;
+
+  apiDetails?: string;
+
+  apiCode?: number | string;
 
   constructor(
     message: string,
@@ -61,6 +70,9 @@ export class PauboxError extends Error {
         message: this.message,
         ...(this.statusCode !== undefined ? { status: this.statusCode } : {}),
         ...(this.requestId ? { request_id: this.requestId } : {}),
+        ...(this.apiName ? { name: this.apiName } : {}),
+        ...(this.apiDetails ? { details: this.apiDetails } : {}),
+        ...(this.apiCode !== undefined ? { code: this.apiCode } : {}),
         ...(this.suggestion ? { suggestion: this.suggestion } : {}),
       },
     };

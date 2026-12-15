@@ -100,6 +100,11 @@ function bodyBytes(body: RequestInit['body']): number {
   if (typeof body === 'string') return Buffer.byteLength(body);
   if (body instanceof ArrayBuffer) return body.byteLength;
   if (ArrayBuffer.isView(body)) return body.byteLength;
+  if (body instanceof FormData) {
+    let total = 0;
+    for (const [, value] of body) total += typeof value === 'string' ? Buffer.byteLength(value) : value.size;
+    return total;
+  }
   return 0;
 }
 

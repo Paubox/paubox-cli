@@ -5,10 +5,13 @@ import { registerDoctorCommand } from './commands/doctor';
 import { registerDomainCommands } from './commands/domains';
 import { registerFeedbackCommand } from './commands/feedback';
 import { registerFormsCommands } from './commands/forms';
+import { registerMarketingCommands } from './commands/marketing';
 import { registerReceivingCommands } from './commands/receiving';
 import { registerScheduleCommand } from './commands/schedule';
 import { registerSendCommand } from './commands/send';
 import { registerStatusCommand } from './commands/status';
+import { registerSuppressionCommands } from './commands/suppressions';
+import { registerTemplateCommands } from './commands/templates';
 import { registerWebhookCommands } from './commands/webhooks';
 import { ExitCode, PauboxError, ValidationError } from './lib/errors';
 import { recordLastError, suggestsFeedback } from './lib/feedback';
@@ -69,6 +72,9 @@ export function createProgram(): Command {
   registerConfigCommands(program);
   registerFormsCommands(program);
   registerWebhookCommands(program);
+  registerMarketingCommands(program);
+  registerTemplateCommands(program);
+  registerSuppressionCommands(program);
   registerDoctorCommand(program);
   registerFeedbackCommand(program);
 

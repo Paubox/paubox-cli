@@ -403,3 +403,113 @@ export interface DynamicTemplate {
   created_at?: string;
   updated_at?: string;
 }
+
+export type MarketingRecord = Record<string, unknown>;
+
+export interface MarketingList<T = MarketingRecord> {
+  object: 'list';
+  has_more: boolean;
+  data: T[];
+}
+
+export interface MarketingRef {
+  object: string;
+  id: string;
+  [key: string]: unknown;
+}
+
+export interface MarketingDeleted extends MarketingRef {
+  deleted: true;
+}
+
+export type MarketingBody = Record<string, unknown>;
+
+export type MarketingQuery = Record<string, string | number | boolean | string[] | undefined>;
+
+export interface PageParams {
+  limit?: number;
+  after?: string;
+  before?: string;
+}
+
+export interface EmailTemplate {
+  object: 'template';
+  id: string;
+  name: string;
+  alias: string | null;
+  status: 'draft' | 'published';
+  folder_id?: string | null;
+  current_version: number | null;
+  current_version_id: string | null;
+  has_unpublished_changes: boolean;
+  has_unpublished_versions: boolean;
+  published_at: string | null;
+  created_at: string;
+  updated_at: string;
+  subject?: string | null;
+  from?: string | null;
+  reply_to?: string | null;
+  html?: string;
+  text?: string | null;
+  preview_text?: string | null;
+  editor_json?: unknown;
+  variables?: MarketingRecord[];
+  [key: string]: unknown;
+}
+
+export interface TemplateFolder {
+  object: string;
+  id: string;
+  name: string;
+  created_at: string;
+  updated_at: string;
+  [key: string]: unknown;
+}
+
+export interface Suppression {
+  object: string;
+  id: string;
+  email: string;
+  origin: string;
+  reason: string;
+  source: string;
+  source_id: string | null;
+  created_at: string;
+  updated_at: string;
+  [key: string]: unknown;
+}
+
+export interface MarketingExport {
+  object: 'export';
+  id: string;
+  type: 'contacts' | 'broadcast_recipients' | 'broadcast_report' | 'broadcast_analytics';
+  layout: 'standard' | 'classic';
+  status: 'queued' | 'in_progress' | 'completed' | 'failed' | 'expired';
+  rows?: number | null;
+  download_url?: string | null;
+  expires_at?: string | null;
+  failure_reason?: string | null;
+  created_at: string;
+  completed_at?: string | null;
+  [key: string]: unknown;
+}
+
+export interface ContactImport {
+  object: 'contact_import';
+  id: string;
+  status: 'awaiting_upload' | 'uploaded' | 'queued' | 'in_progress' | 'completed' | 'failed' | 'stopped';
+  file_name: string | null;
+  on_conflict: 'upsert' | 'skip';
+  column_map: MarketingRecord | null;
+  segments: MarketingRecord[];
+  topics: MarketingRecord[];
+  trigger_automations: boolean;
+  counts: MarketingRecord;
+  failed_rows_url: string | null;
+  failure_reason: string | null;
+  upload: { url: string; method: 'PUT'; headers: Record<string, string>; expires_at: string } | null;
+  created_at: string;
+  started_at: string | null;
+  completed_at: string | null;
+  [key: string]: unknown;
+}
