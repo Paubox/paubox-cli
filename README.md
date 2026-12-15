@@ -351,11 +351,13 @@ paubox forms create \
 | `--active` | No | Mark the form active (default: inactive) |
 | `--signable` | No | Mark the form signable |
 | `--signature-confirmation-label <label>` | No | Signature confirmation label |
-| `--subscription-list-id <id>` | No | Subscription list ID |
+| `--subscription-list-id <id>` | No | Legacy subscription list ID (see below) |
 | `--type <type>` | No | Form type |
 | `--version <n>` | No | Form version (default 1) |
 | `--form-html-file <path>` | No | Path to a file with the form HTML |
 | `--form-css-file <path>` | No | Path to a file with the form CSS |
+
+`--subscription-list-id` links the form to a legacy Paubox Marketing subscription list. Forms already linked this way keep working. To link a new form to a Marketing segment in the Paubox Email API, call `POST https://api.paubox.com/v1/email/segments/{id}/forms` with the segment id and `{ "form_id": "<form id>" }` instead.
 
 ##### `forms update <formId>`
 
@@ -372,7 +374,7 @@ paubox forms update <formId> --title "Renamed form" --active false
 | `--recipient <email>` | New recipient email address |
 | `--active <true\|false>` | Set active state |
 | `--vanity-url <url>` | New vanity URL |
-| `--subscription-list-id <id>` | New subscription list ID |
+| `--subscription-list-id <id>` | New legacy subscription list ID (see `forms create`) |
 | `--form-json-file <path>` | Path to a JSON file with the new form definition |
 
 ### `paubox webhooks`
@@ -470,7 +472,7 @@ paubox config push            # apply it (asks first; --yes in scripts and agent
 | `[[webhooks]]` | Create subscriptions, change their URL, events and `enabled`. A new subscription's signing secret is printed once. |
 | `[[receiving]]` | Domains with receiving turned on. Create receiving domains (`slug = "..."`) and mailboxes. Mailbox passwords are `password = "env(VAR_NAME)"`, read from the environment only when the mailbox is created; a literal password is rejected. |
 | `[[templates]]` | Create, update and rename dynamic templates. Each `file` points at a `.hbs` body. Templates are matched by `id`, because an account can have several with the same name; leave `id` out for a new one. |
-| `[[forms]]` | Create and update forms: title, description, recipient, `active`, vanity URL, subscription list, and the definition in the `schema` JSON file. Creating a form needs `[project] forms_customer_id`. |
+| `[[forms]]` | Create and update forms: title, description, recipient, `active`, vanity URL, legacy subscription list, and the definition in the `schema` JSON file. Creating a form needs `[project] forms_customer_id`. |
 
 ```toml
 version = 1

@@ -354,7 +354,7 @@ export function registerFormsAdminCommands(forms: Command, program: Command): vo
     .option('--active', 'Mark the form active', false)
     .option('--signable', 'Mark the form signable')
     .option('--signature-confirmation-label <label>', 'Signature confirmation label')
-    .option('--subscription-list-id <id>', 'Subscription list ID')
+    .option('--subscription-list-id <id>', 'Legacy subscription list ID; link new forms to a Marketing segment instead')
     .option('--type <type>', 'Form type')
     .option('--version <n>', 'Form version', '1')
     .option('--form-html-file <path>', 'Path to a file with the form HTML')
@@ -404,7 +404,7 @@ export function registerFormsAdminCommands(forms: Command, program: Command): vo
     .option('--recipient <email>', 'New recipient email address')
     .option('--active <true|false>', 'Set active state')
     .option('--vanity-url <url>', 'New vanity URL')
-    .option('--subscription-list-id <id>', 'New subscription list ID')
+    .option('--subscription-list-id <id>', 'New legacy subscription list ID; link new forms to a Marketing segment instead')
     .option('--form-json-file <path>', 'Path to a JSON file with the new form definition')
     .action(async (formId: string, cmdOpts: UpdateCmdOptions) => {
       const opts = program.opts<OutputOptions>();
