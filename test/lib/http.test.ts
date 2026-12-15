@@ -142,6 +142,13 @@ describe('timeoutForRequest', () => {
     expect(timeoutForRequest(new Uint8Array(2 * MB), null)).toBe(timeoutForRequest('x'.repeat(2 * MB), null));
   });
 
+  it('measures multipart bodies, so a large import upload is not cut off', () => {
+    const form = new FormData();
+    form.append('file', new Blob([new Uint8Array(2 * MB)]), 'contacts.csv');
+    form.append('on_conflict', 'upsert');
+    expect(timeoutForRequest(form, null)).toBe(timeoutForRequest('x'.repeat(2 * MB + 'upsert'.length), null));
+  });
+
   it('honours an explicit limit exactly, even for a large body', () => {
     expect(timeoutForRequest('x'.repeat(50 * MB), 10_000)).toBe(10_000);
   });

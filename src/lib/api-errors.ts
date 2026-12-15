@@ -120,6 +120,15 @@ export function extractMessage(body: string): string | null {
   return collapse(body);
 }
 
+function errorName(body: string): string | undefined {
+  try {
+    const parsed = JSON.parse(body) as { name?: unknown } | null;
+    return typeof parsed?.name === 'string' && parsed.name !== '' ? parsed.name : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Read the body without letting a broken stream mask the real failure — the
  * status code is the thing we must not lose.
@@ -177,8 +186,11 @@ export async function throwForResponse(response: Response, ctx: ErrorContext): P
   const detail = extractMessage(body);
   const hint = ctx.hints?.[status];
 
+  const name = errorName(body);
+
   const fail = (err: PauboxError): never => {
     err.requestId = ctx.requestId;
+    err.apiName = name;
     throw err;
   };
 

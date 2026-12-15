@@ -90,6 +90,32 @@ describe('throwForResponse', () => {
     ).rejects.toMatchObject({ kind: 'auth', statusCode: 403 });
   });
 
+  it("keeps the marketing envelope's name and puts it in the JSON error", async () => {
+    const body = { statusCode: 409, name: 'conflict', message: 'a segment named Pro plan already exists' };
+    const err = await throwForResponse(fakeResponse(409, body), { ...ctx, operation: 'Create segment' }).catch(
+      (e: unknown) => e as ApiError,
+    );
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.message).toBe('Create segment failed (409 Conflict): a segment named Pro plan already exists');
+    expect(err.apiName).toBe('conflict');
+    expect(err.toJson().error).toMatchObject({ type: 'api', status: 409, name: 'conflict', request_id: 'pbcli-test' });
+  });
+
+  it('keeps the name on a 403 invalid_api_key', async () => {
+    const body = { statusCode: 403, name: 'invalid_api_key', message: 'the API key is not valid' };
+    await expect(throwForResponse(fakeResponse(403, body), ctx)).rejects.toMatchObject({
+      kind: 'auth',
+      statusCode: 403,
+      apiName: 'invalid_api_key',
+    });
+  });
+
+  it('leaves the name out for envelopes without one', async () => {
+    const err = await throwForResponse(fakeResponse(404, { message: 'nope' }), ctx).catch((e: unknown) => e as ApiError);
+    expect(err.apiName).toBeUndefined();
+    expect(err.toJson().error).not.toHaveProperty('name');
+  });
+
   it('puts the parsed detail in the message for a 422', async () => {
     const body = { errors: [{ title: 'Invalid Recipient', details: 'nope@ is not valid' }] };
     await expect(throwForResponse(fakeResponse(422, body), ctx)).rejects.toThrow(

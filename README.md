@@ -357,7 +357,7 @@ paubox forms create \
 | `--form-html-file <path>` | No | Path to a file with the form HTML |
 | `--form-css-file <path>` | No | Path to a file with the form CSS |
 
-`--subscription-list-id` links the form to a legacy Paubox Marketing subscription list. Forms already linked this way keep working. To link a new form to a Marketing segment in the Paubox Email API, call `POST https://api.paubox.com/v1/email/segments/{id}/forms` with the segment id and `{ "form_id": "<form id>" }` instead.
+`--subscription-list-id` links the form to a legacy Paubox Marketing subscription list. Forms already linked this way keep working. To link a new form to a Marketing segment in the Paubox Email API, run `paubox marketing segments link-form <segmentId> <formId>` instead (it calls `POST https://api.paubox.com/v1/email/segments/{id}/forms` with `{ "form_id": "<form id>" }`).
 
 ##### `forms update <formId>`
 
@@ -437,6 +437,252 @@ Subscription IDs are UUIDs, as printed by `list`.
 The command uses your stored Forms API key when there is one, falling back to the Email API key.
 
 > **Moved in 2.0.0.** This was `paubox forms webhooks`, nested there because an API key could only manage Forms subscriptions. Since the Email API webhook cutover, one key type reaches every event it is scoped for, so the nesting implied a limit that no longer exists. `paubox forms webhooks` still works and prints a deprecation notice.
+
+### `paubox marketing`
+
+Contacts, segments, topics, events, broadcasts and automations for your marketing email, in the Paubox Email API. These commands call `https://api.paubox.com/v1/email` with the same Email API key as `paubox send` (`paubox auth login`); a key with the `email_api` or `marketing` scope works, and no other key is needed.
+
+```bash
+paubox marketing contacts create --email jane@example.com --first-name Jane --properties '{"plan":"pro"}'
+paubox marketing contacts get jane@example.com
+paubox marketing segments create --name "Pro plan" --filter @pro-filter.json
+paubox marketing broadcasts create --segment-id <segmentId> --from "News <news@yourdomain.com>" \
+  --subject "What is new in October" --html-file october.html
+paubox marketing broadcasts audience <broadcastId>
+paubox marketing broadcasts send <broadcastId> --scheduled-at "in 2 hours"
+```
+
+Conventions shared by every subcommand:
+
+- **Ids** are UUIDs. Contacts can also be addressed by email, event definitions by name.
+- **Lists** print a table, newest first. They take `--limit <n>` (1-100, default 20), `--after <id>` (the next, older page) and `--before <id>` (the previous page). When there is more, the last line says `More results: --after <id>`. With `--json` you get the API's `{"object":"list","has_more":...,"data":[...]}` as is.
+- **Creates and updates** print the new id. With `--json` you get `{"object","id"}`. **Deletes** print `{"object","id","deleted":true}` under `--json`.
+- **JSON-valued flags** (`--properties`, `--filter`, `--steps`, `--column-map` and others) take JSON inline, or `@path` to read it from a file.
+- **Updates** send only the flags you pass, and refuse to run with none.
+- **Errors** carry the API's error `name` (`not_found`, `conflict`, `validation_error`, ...) as `error.name` under `--json`; see [Machine-readable errors](#machine-readable-errors).
+
+#### Contacts
+
+| Command | Flags | Description |
+|---------|-------|-------------|
+| `contacts list` | `--segment-id <id>`, `--search <text>`, `--deleted`, `--status <statuses...>`, paging | List contacts. `--status` takes `subscribed`, `unsubscribed`, `deleted`; `--deleted` lists the soft-deleted ones you can restore |
+| `contacts create` | `--email <email>` (required), `--first-name`, `--last-name`, `--unsubscribed`, `--properties <json>`, `--segment <ids...>`, `--topic <id=opt_in\|opt_out...>` | Create a contact, optionally in static segments and with topic subscriptions |
+| `contacts get <contact>` | | Get a contact by id or email |
+| `contacts update <contact>` | `--first-name`, `--last-name`, `--unsubscribed <true\|false>`, `--properties <json>` | `--properties` merges: a key set to `null` is cleared, keys left out keep their value |
+| `contacts delete <contact>` | | Soft delete: the contact leaves segments, sends and automations at once, and can be restored for 30 days |
+| `contacts restore <contact>` | | Restore a soft-deleted contact |
+| `contacts segments <contact>` | paging | The contact's segments |
+| `contacts add-segment <contact> <segmentId>` | | Add the contact to a static segment |
+| `contacts remove-segment <contact> <segmentId>` | | Remove the contact from a static segment |
+| `contacts topics <contact>` | paging | The contact's topic subscriptions |
+| `contacts set-topics <contact>` | `--topic <id=opt_in\|opt_out...>` (required) | Set topic subscriptions; each change is kept in the consent history |
+| `contacts activity <contact>` | `--type <type>`, paging | The contact's activity |
+| `contacts engagement <contact>` | | Delivered, opened and clicked counts and rates |
+| `contacts consent-history <contact>` | paging | Every subscription change |
+
+#### Contact properties
+
+| Command | Flags | Description |
+|---------|-------|-------------|
+| `contact-properties list` | paging | List property definitions |
+| `contact-properties create` | `--key` (required), `--type string\|number\|boolean\|date` (required), `--label`, `--fallback-value` | Define a property. The fallback fills `{{contact.<key>}}` when a contact has no value |
+| `contact-properties get <id>` | | |
+| `contact-properties update <id>` | `--label`, `--fallback-value` | |
+| `contact-properties delete <id>` | | Refused (409) while a segment or automation uses it |
+
+`--fallback-value` is read as JSON when it is a number, `true`, `false` or `null`, and as text otherwise; quote it (`'"123"'`) to send digits as text.
+
+#### Contact imports
+
+```bash
+paubox marketing imports create --file contacts.csv --column-map '{"email":"Email","first_name":"First name"}'
+paubox marketing imports get <importId>            # poll until completed, failed or stopped
+```
+
+`imports create` uploads a file of up to 200 MB in one call and starts it. For a larger file, `--presign` creates the import and prints a presigned upload URL and the `curl` command to upload it; then run `imports preview` and `imports start`.
+
+| Command | Flags | Description |
+|---------|-------|-------------|
+| `imports list` | `--status <status>`, paging | List imports |
+| `imports create` | `--file <path>` (required), `--column-map <json>`, `--on-conflict upsert\|skip`, `--segment <ids...>`, `--topic <id=sub...>`, `--trigger-automations`, `--presign` | Upload and start an import. Without `--column-map`, headers naming `email`, `first_name`, `last_name`, `unsubscribed` or an existing property key are matched |
+| `imports get <id>` | | Status and `counts`; while awaiting upload, a fresh upload URL |
+| `imports preview <id>` | | Headers, up to 10 sample rows and a suggested column map |
+| `imports start <id>` | `--column-map <json>` (required), `--on-conflict`, `--segment`, `--topic`, `--trigger-automations` | Start an uploaded import |
+
+#### Segments
+
+Filters use the API's rule language: `{"type":"rule","field","operator","value"}` and `{"type":"and"|"or","rules":[...]}`. Preview one before saving it:
+
+```bash
+paubox marketing segments preview --filter '{"type":"rule","field":"contact.properties.plan","operator":"eq","value":"pro"}'
+paubox marketing segments create --name "Pro plan" --filter @pro-filter.json
+paubox marketing segments link-form <segmentId> <formId>
+```
+
+| Command | Flags | Description |
+|---------|-------|-------------|
+| `segments list` | `--type static\|dynamic`, paging | List segments |
+| `segments create` | `--name` (required), `--filter <json>` | Dynamic with `--filter`, otherwise static |
+| `segments preview` | `--filter <json>` (required) | Count and sample the contacts a filter matches |
+| `segments metrics` | `--metrics <names...>`, `--dimensions <names...>`, `--segment-id <ids...>` | Contact counts (`all_contacts`, `subscribers`, `unsubscribers`), per segment with `--dimensions segment` |
+| `segments get <id>` | | |
+| `segments update <id>` | `--name`, `--filter <json>` | |
+| `segments delete <id>` | | Refused (409) while another segment, a scheduled broadcast or an active automation uses it |
+| `segments contacts <id>` | paging | The segment's contacts |
+| `segments link-form <id> <formId>` | | Link a Paubox form, so its submitters join the segment. This replaces a form's legacy `--subscription-list-id` |
+| `segments unlink-form <id> <formId>` | | |
+
+#### Topics
+
+| Command | Flags | Description |
+|---------|-------|-------------|
+| `topics list` | paging | List topics |
+| `topics create` | `--name` (required), `--default-subscription opt_in\|opt_out` (required), `--description`, `--visibility public\|private` | The default subscription can't change later |
+| `topics get <id>` | | |
+| `topics update <id>` | `--name`, `--description`, `--visibility` | |
+| `topics delete <id>` | | |
+
+#### Events
+
+```bash
+paubox marketing events create --name plan_upgraded --schema '{"plan":"string","seats":"number"}'
+paubox marketing events send --event plan_upgraded --email jane@example.com --payload '{"plan":"pro","seats":5}'
+```
+
+| Command | Flags | Description |
+|---------|-------|-------------|
+| `events list` | `--system <true\|false>`, `--search <text>`, paging | Your event definitions and the read-only system catalog |
+| `events create` | `--name` (required), `--schema <json>` | Define an event with a typed payload schema |
+| `events send` | `--event` (required), one of `--contact-id`, `--email`, `--segment-id`; `--payload <json>`, `--create-contact`, `--first-name`, `--last-name` | Send an event, starting matching automations. `--create-contact` (with `--email`) creates an unknown contact |
+| `events get <event>` | | By id or name |
+| `events update <event>` | `--schema <json>` (required; `null` removes it) | Replace the schema |
+| `events delete <event>` | | |
+
+#### Broadcasts
+
+A broadcast is always created as a draft. Check its audience, then send it:
+
+```bash
+paubox marketing broadcasts create --segment-id <segmentId> --topic-id <topicId> \
+  --from "News <news@yourdomain.com>" --subject "October update" --html-file october.html
+paubox marketing broadcasts test <broadcastId> --to you@yourdomain.com
+paubox marketing broadcasts audience <broadcastId>
+paubox marketing broadcasts send <broadcastId> --scheduled-at "in 2 hours"
+```
+
+`send` fetches the audience, asks you to confirm the recipient count, and passes that count as `expected_recipients_count`, so Paubox refuses the send (409) if the audience has grown more than 5% since. Pass `--yes` to skip the prompt (required when not in a terminal, or with `--json`), and `--expected-recipients-count <n>` to supply the count you approved yourself. Sending needs a physical address in settings (`paubox marketing settings update --physical-address ...`).
+
+| Command | Flags | Description |
+|---------|-------|-------------|
+| `broadcasts list` | `--status <status>`, paging | List broadcasts |
+| `broadcasts create` | `--segment-id`, `--from`, `--subject` (all required), `--name`, `--topic-id`, `--reply-to <addresses...>`, `--preview-text`, `--html` / `--html-file`, `--text` / `--text-file`, `--template-id` | Create a draft. `--template-id` (an Email API template id or alias) replaces `--html`/`--text` |
+| `broadcasts metrics` | `--start-date`, `--end-date`, `--timezone`, `--granularity hourly\|daily\|weekly\|monthly`, `--metrics <names...>`, `--dimensions <names...>`, `--broadcast-id <ids...>`, `--domain <domains...>` | Email metrics across broadcasts |
+| `broadcasts get <id>` | | |
+| `broadcasts update <id>` | same as `create`, all optional | Update a draft |
+| `broadcasts delete <id>` | | Delete a draft |
+| `broadcasts duplicate <id>` | | Copy into a new draft |
+| `broadcasts audience <id>` | | Who would receive it now, and who is excluded |
+| `broadcasts preview <id>` | `--contact-id`, `--test-values <json>` | Render it for a contact |
+| `broadcasts test <id>` | `--to <addresses...>` (required, up to 5), `--test-values <json>` | Send a test |
+| `broadcasts send <id>` | `--scheduled-at <time>`, `--expected-recipients-count <n>`, `-y, --yes` | Send now, or at an RFC 3339 time or `in <n> minutes\|hours\|days` |
+| `broadcasts cancel <id>` | | A scheduled broadcast goes back to draft; a sending one stops |
+| `broadcasts recipients <id>` | `--type <outcome>`, `--email`, `--bounce-type`, `--url`, paging | Recipients by outcome (`opened`, `clicked`, `bounced`, ...) |
+| `broadcasts clicked-links <id>` | paging | Links with total and unique clicks |
+
+#### Automations
+
+An automation is a graph of keyed steps joined by connections. It is always created disabled; enable it with `update --status enabled`.
+
+```bash
+paubox marketing automations create --name "Upgrade follow-up" --steps @steps.json --connections @connections.json
+paubox marketing automations update <automationId> --status enabled
+paubox marketing automations runs <automationId> --status running
+```
+
+| Command | Flags | Description |
+|---------|-------|-------------|
+| `automations list` | `--status enabled\|disabled\|draining`, paging | List automations |
+| `automations create` | `--name` (required), `--steps <json>`, `--connections <json>` | Create a disabled automation |
+| `automations metrics` | `--start-date`, `--end-date`, `--timezone`, `--granularity`, `--metrics`, `--dimensions`, `--automation-id <ids...>` | Email metrics across automations |
+| `automations get <id>` | | |
+| `automations update <id>` | `--name`, `--status enabled\|disabled`, `--steps`, `--connections` | The graph changes only while disabled. Disabling lets open runs finish |
+| `automations delete <id>` | | |
+| `automations duplicate <id>` | | Copy it (disabled) |
+| `automations stop <id>` | `--cancel-runs` | Stop it; `--cancel-runs` cancels open runs now |
+| `automations runs <id>` | `--status <statuses...>`, `--contact-id`, paging | List runs |
+| `automations run <id> <runId>` | | A run with its step history |
+
+#### Exports, audit log and settings
+
+```bash
+paubox marketing exports create --type contacts --segment-id <segmentId>
+paubox marketing exports get <exportId>      # download_url once completed, valid 15 minutes
+paubox marketing audit-log list --action broadcast.scheduled --start-date 2026-10-01
+paubox marketing settings update --company-name "Example Clinic" --physical-address "1 Main St, Springfield, IL 62701"
+```
+
+| Command | Flags | Description |
+|---------|-------|-------------|
+| `exports list` | paging | List exports |
+| `exports create` | `--type contacts\|broadcast_recipients\|broadcast_report\|broadcast_analytics` (required), `--layout standard\|classic`, `--segment-id`, `--search`, `--contact-status`, `--contact-ids <ids...>`, `--broadcast-id`, `--broadcast-ids <ids...>`, `--start-date`, `--end-date` | Request a CSV (a zip for a classic `broadcast_report`) |
+| `exports get <id>` | | Status; a completed export has a fresh `download_url` on each read |
+| `audit-log list` | `--actor-type user\|api_key\|system`, `--actor-id`, `--action`, `--resource-type`, `--resource-id`, `--resource-name`, `--start-date`, `--end-date`, paging | Who changed what |
+| `settings get` | | Business address, sending defaults, unsubscribe page and auto-pause |
+| `settings update` | `--company-name`, `--physical-address`, `--default-from`, `--default-reply-to`, `--unsubscribe-page <json>`, `--auto-pause <true\|false>`, `--bounce-rate <percent>`, `--complaint-rate <percent>` | Update only the fields given; prints the whole settings object |
+
+The unsubscribe page logo upload and brands are in the API contract but not yet published at `https://api.paubox.com/v1/email`, so the CLI has no commands for them.
+
+### `paubox templates`
+
+Email API templates, with drafts, numbered versions, publishing and rendering. Broadcasts (`--template-id`) and automation `send_email` steps send these. They are addressed by id or alias. (`paubox.toml`'s `[[templates]]` section manages the older dynamic Handlebars templates, which are separate.)
+
+```bash
+paubox templates create --name Welcome --alias welcome --subject "Welcome, {{contact.first_name}}" --html-file welcome.html
+paubox templates render welcome --draft --variables '{"contact":{"first_name":"Jane"}}'
+paubox templates publish welcome
+paubox templates versions welcome
+paubox templates revert welcome <versionId>
+```
+
+| Command | Flags | Description |
+|---------|-------|-------------|
+| `templates list` | `--folder-id <id>`, paging | List templates |
+| `templates create` | `--name` (required), `--html` / `--html-file` (one required), `--alias`, `--subject`, `--from`, `--reply-to`, `--text` / `--text-file`, `--preview-text`, `--variables <json>`, `--folder-id`, `--editor-json <json>` | Create a template |
+| `templates get <template>` | | |
+| `templates update <template>` | same as `create`, all optional | Update the draft |
+| `templates delete <template>` | | |
+| `templates publish <template>` | | Publish the draft as a new version |
+| `templates duplicate <template>` | | |
+| `templates render <template>` | `--variables <json>`, `--draft` | Render the published version, or the draft |
+| `templates revert <template> <versionId>` | | Replace the draft with an earlier version |
+| `templates versions <template>` | paging | List versions |
+| `templates version <template> <versionId>` | | Get one version |
+| `templates folders list` | paging | List folders |
+| `templates folders create` | `--name` (required) | |
+| `templates folders get <id>` | | |
+| `templates folders update <id>` | `--name` (required) | Rename a folder |
+| `templates folders delete <id>` | | |
+
+### `paubox suppressions`
+
+The Email API's suppression list: addresses it will not send to, checked on every send, marketing or transactional.
+
+```bash
+paubox suppressions list --reason hard_bounce
+paubox suppressions create --email someone@example.com
+paubox suppressions batch-add a@example.com b@example.com
+paubox suppressions delete someone@example.com
+paubox suppressions batch-remove --emails a@example.com b@example.com
+```
+
+| Command | Flags | Description |
+|---------|-------|-------------|
+| `suppressions list` | `--origin bounce\|complaint\|manual\|unsubscribe`, `--reason hard_bounce\|complaint\|manual\|unsubscribe`, paging | List suppressions |
+| `suppressions create` | `--email` (required), `--reason`, `--source` | Suppress one address (reason `manual` by default). Re-adding an address never lowers its reason |
+| `suppressions get <suppression>` | | By id or email |
+| `suppressions delete <suppression>` | | By id or email; the address can be sent to again |
+| `suppressions batch-add <emails...>` | | Suppress up to 100 addresses (reason `manual`) in one call |
+| `suppressions batch-remove` | `--emails <emails...>` or `--ids <ids...>` | Remove up to 100 in one call |
 
 ### `paubox config`
 
@@ -591,6 +837,20 @@ paubox --json send --to bad@ --from me@example.com --subject Hi --text Hello
     "message": "Invalid message: --to: \"bad@\" is not a valid email address",
     "suggestion": "Fix the arguments listed above. Nothing was sent.",
     "problems": ["--to: \"bad@\" is not a valid email address"]
+  }
+}
+```
+
+When the API names its error, `name` carries it, so a script can branch on it rather than on the message. The marketing, template and suppression endpoints always do (`missing_api_key`, `invalid_api_key`, `forbidden`, `not_found`, `conflict`, `validation_error`, `internal_server_error`, `service_unavailable`):
+
+```json
+{
+  "error": {
+    "type": "api",
+    "message": "Create segment failed (409 Conflict): a segment named Pro plan already exists",
+    "status": 409,
+    "request_id": "pbcli-9f1c2d3e-4b5a-6789-abcd-ef0123456789",
+    "name": "conflict"
   }
 }
 ```
@@ -752,7 +1012,7 @@ npm run dev -- auth status  # Run without building
 
 ```
 src/
-  commands/       auth, send, status, config, forms, forms-admin, feedback command handlers
+  commands/       auth, send, status, config, forms, forms-admin, marketing, templates, suppressions, feedback command handlers
   lib/            api client, forms API client, credential storage, config store, output helpers
   index.ts        Library entry — exports createProgram() and run()
   cli.ts          Runtime entry — invokes run() (used by bin/ and `npm run dev`)

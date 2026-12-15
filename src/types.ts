@@ -403,3 +403,31 @@ export interface DynamicTemplate {
   created_at?: string;
   updated_at?: string;
 }
+
+export type MarketingRecord = Record<string, unknown>;
+
+export interface MarketingList<T = MarketingRecord> {
+  object: 'list';
+  has_more: boolean;
+  data: T[];
+}
+
+export interface MarketingRef {
+  object: string;
+  id: string;
+  [key: string]: unknown;
+}
+
+export interface MarketingDeleted extends MarketingRef {
+  deleted: true;
+}
+
+export type MarketingBody = Record<string, unknown>;
+
+export type MarketingQuery = Record<string, string | number | boolean | string[] | undefined>;
+
+export interface PageParams {
+  limit?: number;
+  after?: string;
+  before?: string;
+}
