@@ -716,7 +716,7 @@ paubox config push            # apply it (asks first; --yes in scripts and agent
 |---------|------------------|
 | `[[domains]]` | Add sending domains; ask Paubox to recheck DNS while a domain is unverified. `[[domains.dns]]` lists the records Paubox expects you to publish: push compares them and warns when Paubox's expectations change, but DNS lives at your provider, so push never edits it. Set `verify = false` to stop the recheck. |
 | `[[webhooks]]` | Create subscriptions, change their URL, events and `enabled`. A new subscription's signing secret is printed once. |
-| `[[receiving]]` | Domains with receiving turned on. Create receiving domains (`slug = "..."`) and mailboxes. Mailbox passwords are `password = "env(VAR_NAME)"`, read from the environment only when the mailbox is created; a literal password is rejected. |
+| `[[receiving]]` | Domains with receiving turned on. Create receiving domains (`slug = "..."`) and mailboxes. |
 | `[[templates]]` | Create, update and rename dynamic templates. Each `file` points at a `.hbs` body. Templates are matched by `id`, because an account can have several with the same name; leave `id` out for a new one. |
 | `[[forms]]` | Create and update forms: title, description, recipient, `active`, vanity URL, legacy subscription list, and the definition in the `schema` JSON file. Creating a form needs `[project] forms_customer_id`. |
 

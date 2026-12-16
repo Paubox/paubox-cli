@@ -127,14 +127,13 @@ describe('PauboxApiClient receiving', () => {
   });
 
   describe('createMailbox', () => {
-    it('posts mailbox with name, password, and optional quota', async () => {
+    it('posts mailbox with name and optional quota', async () => {
       const mailbox = { data: { id: 10, name: 'support' } };
       const mockFetch = makeFetch(200, mailbox);
       const client = new PauboxApiClient(creds, mockFetch as unknown as typeof fetch);
 
       const result = await client.createMailbox('3', {
         name: 'support',
-        password: 'secret',
         quota_bytes: 1073741824,
       });
 
@@ -146,7 +145,6 @@ describe('PauboxApiClient receiving', () => {
       expect(init.method).toBe('POST');
       expect(JSON.parse(init.body)).toEqual({
         name: 'support',
-        password: 'secret',
         quota_bytes: 1073741824,
       });
     });

@@ -344,7 +344,6 @@ export interface ListReceivedEmailsParams {
 
 export interface CreateMailboxOptions {
   name: string;
-  password: string;
   quota_bytes?: number;
 }
 

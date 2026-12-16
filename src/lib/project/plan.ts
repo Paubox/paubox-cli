@@ -11,8 +11,7 @@ import type {
 import type { LoadedProject } from './files';
 import { canonicalJson, dnsExpectations, normalizeFormJson } from './files';
 import type { ProjectClients, RemoteReceivingDomain, RemoteState } from './remote';
-import type { DnsExpectation, FormConfig, MailboxConfig, Section, WebhookConfig } from './schema';
-import { envReference } from './schema';
+import type { DnsExpectation, FormConfig, Section, WebhookConfig } from './schema';
 
 export type Action = 'create' | 'update' | 'delete' | 'verify';
 
@@ -50,7 +49,6 @@ export interface Plan {
 
 export interface PlanOptions {
   prune: boolean;
-  env: NodeJS.ProcessEnv;
 }
 
 /** Strips apply() so a plan can be printed as JSON. */
@@ -272,21 +270,6 @@ class Planner {
     }
   }
 
-  /** Resolves `env(VAR)` now, so a missing variable stops the push before anything is applied. */
-  private mailboxPassword(box: MailboxConfig, where: string): string | null {
-    if (!box.password) {
-      this.plan.errors.push(`${where}: a new mailbox needs password = "env(VAR_NAME)".`);
-      return null;
-    }
-    const variable = envReference(box.password) as string;
-    const value = this.options.env[variable];
-    if (!value) {
-      this.plan.errors.push(`${where}: environment variable ${variable} is not set.`);
-      return null;
-    }
-    return value;
-  }
-
   receiving(remote: RemoteReceivingDomain[]): void {
     const local = this.project.config.receiving ?? [];
     const email = () => need(this.clients.email);
@@ -308,23 +291,19 @@ class Planner {
           );
           return;
         }
-        const boxes = (entry.mailboxes ?? []).map((box, j) => ({
-          box,
-          password: this.mailboxPassword(box, `${where}.mailboxes[${j}]`),
-        }));
+        const boxes = entry.mailboxes ?? [];
         const label = entry.domain ?? `slug ${entry.slug}`;
         this.add({
           section: 'receiving',
           action: 'create',
           target: label,
-          details: boxes.map(({ box }) => `mailbox: ${box.name}`),
+          details: boxes.map((box) => `mailbox: ${box.name}`),
           destructive: false,
           apply: async () => {
             const created = (await email().createReceivingDomain(entry.slug)).data;
-            for (const { box, password } of boxes) {
+            for (const box of boxes) {
               await email().createMailbox(String(created.id), {
                 name: box.name,
-                password: password as string,
                 ...(box.quota_bytes !== undefined ? { quota_bytes: box.quota_bytes } : {}),
               });
             }
@@ -348,7 +327,6 @@ class Planner {
         remoteBoxes.delete(box.name);
         const boxWhere = `${where}.mailboxes[${j}]`;
         if (!current) {
-          const password = this.mailboxPassword(box, boxWhere);
           this.add({
             section: 'receiving',
             action: 'create',
@@ -358,7 +336,6 @@ class Planner {
             apply: async () => {
               await email().createMailbox(domainId, {
                 name: box.name,
-                password: password as string,
                 ...(box.quota_bytes !== undefined ? { quota_bytes: box.quota_bytes } : {}),
               });
             },

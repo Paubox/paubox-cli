@@ -52,8 +52,6 @@ export interface WebhookConfig {
 export interface MailboxConfig {
   name: string;
   quota_bytes?: number;
-  /** Must be `env(VAR)`. Read only when push creates the mailbox. */
-  password?: string;
 }
 
 export interface ReceivingDomainConfig {
@@ -94,13 +92,6 @@ export interface FormConfig {
 export const SECTIONS = ['domains', 'webhooks', 'receiving', 'templates', 'forms'] as const;
 export type Section = (typeof SECTIONS)[number];
 
-const ENV_REF = /^env\(([A-Za-z_][A-Za-z0-9_]*)\)$/;
-
-/** `env(NAME)` → `NAME`, or null for anything else. */
-export function envReference(value: string): string | null {
-  const match = ENV_REF.exec(value);
-  return match ? match[1] : null;
-}
 
 type Table = Record<string, unknown>;
 
@@ -284,19 +275,10 @@ function checkReceiving(c: Checker, root: Table): ReceivingDomainConfig[] | unde
         const bpath = `${path}.mailboxes[${i}]`;
         const box = c.table(b, bpath);
         if (!box) return [];
-        c.keys(box, bpath, ['name', 'quota_bytes', 'password']);
+        c.keys(box, bpath, ['name', 'quota_bytes']);
         const mailbox: MailboxConfig = { name: c.string(box, 'name', bpath, true) ?? '' };
         const quota = c.integer(box, 'quota_bytes', bpath);
         if (quota !== undefined) mailbox.quota_bytes = quota;
-        const password = c.string(box, 'password', bpath, false);
-        if (password !== undefined) {
-          // A literal password in a file meant to be committed is the mistake
-          // this refuses; the value comes from the environment at push time.
-          if (envReference(password) === null) {
-            c.fail(`${bpath}.password`, 'must be env(VAR_NAME), never a literal password');
-          }
-          mailbox.password = password;
-        }
         return [mailbox];
       });
       c.unique(domain.mailboxes, (m) => m.name || undefined, `${path}.mailboxes`, 'mailbox');
