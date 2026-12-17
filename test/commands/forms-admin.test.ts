@@ -304,6 +304,29 @@ describe('paubox forms submissions', () => {
     expect(output).toContain('Page 1 (2 submissions total)');
   });
 
+  it('strips terminal control characters from submission fields', async () => {
+    MockFormsApiClient.prototype.listSubmissions = jest.fn().mockResolvedValue({
+      data: [
+        {
+          id: 'sub-\x1b[2J3',
+          created_at: '2026-08-03T00:00:00Z\r',
+          submitter_email: `evil@example.com\x1b]0;pwned\x07\x1b[1A${String.fromCodePoint(0x202e)}`,
+        },
+      ],
+      total: 1,
+      page: 1,
+      items: 50,
+    });
+    const writeSpy = captureStdout();
+
+    await createProgram().parseAsync(['node', 'paubox', 'forms', 'submissions', 'form-1']);
+
+    const output = joined(writeSpy);
+    expect(output).not.toMatch(/\p{Bidi_Control}/u);
+    expect(output.replace(/\n/g, '')).not.toMatch(/\p{Cc}/u);
+    expect(output).toContain('sub- [2J3  2026-08-03T00:00:00Z   evil@example.com ]0;pwned  [1A\n');
+  });
+
   it('outputs the raw response with --json', async () => {
     const writeSpy = captureStdout();
 

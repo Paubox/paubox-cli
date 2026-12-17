@@ -4,7 +4,7 @@ import { FormsApiClient } from '../lib/forms-api';
 import * as credentials from '../lib/credentials';
 import { ConfigError, ValidationError } from '../lib/errors';
 import { writeExportFile } from '../lib/file-write';
-import { printJson, printSuccess, printInfo } from '../lib/output';
+import { oneLine, printJson, printSuccess, printInfo } from '../lib/output';
 import type {
   CreateFormBody,
   ListFormsParams,
@@ -173,7 +173,7 @@ export function registerFormsAdminCommands(forms: Command, program: Command): vo
 
       for (const form of result.results) {
         printInfo(
-          `${form.id}  ${form.title}  active=${form.active} archived=${form.archived ?? false} submissions=${form.submission_count ?? 0}`,
+          `${oneLine(form.id)}  ${oneLine(form.title)}  active=${form.active} archived=${form.archived ?? false} submissions=${form.submission_count ?? 0}`,
           opts,
         );
       }
@@ -238,7 +238,7 @@ export function registerFormsAdminCommands(forms: Command, program: Command): vo
 
       for (const submission of result.data) {
         printInfo(
-          `${submission.id}  ${submission.created_at}  ${submission.submitter_email ?? '-'}`,
+          `${oneLine(submission.id)}  ${oneLine(submission.created_at)}  ${oneLine(submission.submitter_email ?? '-')}`,
           opts,
         );
       }

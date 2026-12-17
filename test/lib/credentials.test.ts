@@ -325,6 +325,54 @@ describe('credentials (keychain reachable but empty)', () => {
   });
 });
 
+// A save reported as "stored in OS keychain" must not leave an older plaintext
+// copy behind from an earlier fallback write.
+describe('credentials (keychain save after a file fallback)', () => {
+  const workingKeytar = () => ({
+    getPassword: jest.fn(async () => null),
+    setPassword: jest.fn(async () => undefined),
+    deletePassword: jest.fn(async () => true),
+  });
+
+  it('removes the plaintext copy and keeps other settings', async () => {
+    await withCreds(workingKeytar, async (creds) => {
+      const cs = await import('../../src/lib/config-store');
+      cs.saveCredentials({ apiKey: 'old-plain-0001', formsApiKey: 'old-forms-0002' });
+      cs.setConfigValue('defaultFrom', 'sender@example.com');
+
+      const result = await creds.saveCredentials({ apiKey: 'new-kc-0003' });
+
+      expect(result.source).toBe('keychain');
+      expect(cs.getCredentials()).toBeNull();
+      expect(cs.getConfigValue('defaultFrom')).toBe('sender@example.com');
+      expect(fs.readFileSync(cs.getConfigPath(), 'utf8')).not.toContain('old-plain-0001');
+      expect(fs.readFileSync(cs.getConfigPath(), 'utf8')).not.toContain('old-forms-0002');
+    });
+  });
+
+  it('does not create a config file when none exists', async () => {
+    await withCreds(workingKeytar, async (creds) => {
+      const cs = await import('../../src/lib/config-store');
+
+      await creds.saveCredentials({ apiKey: 'new-kc-0004' });
+
+      expect(fs.existsSync(cs.getConfigPath())).toBe(false);
+    });
+  });
+
+  it('keeps the file copy when the keychain refuses the save', async () => {
+    await withCreds(throwingKeytar, async (creds) => {
+      const cs = await import('../../src/lib/config-store');
+      cs.saveCredentials({ apiKey: 'old-plain-0005' });
+
+      const result = await creds.saveCredentials({ apiKey: 'new-file-0006' });
+
+      expect(result.source).toBe('file');
+      expect(cs.getCredentials()).toEqual({ apiKey: 'new-file-0006' });
+    });
+  });
+});
+
 describe('credentials (environment)', () => {
   const saved = { ...process.env };
   afterEach(() => {

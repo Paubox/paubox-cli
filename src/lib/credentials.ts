@@ -126,10 +126,6 @@ export async function saveCredentials(creds: PauboxCredentials): Promise<SaveRes
   if (keytar) {
     try {
       await keytar.setPassword(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT, JSON.stringify(creds));
-      lastSource = 'keychain';
-      lastSources = { apiKey: 'keychain', formsApiKey: creds.formsApiKey ? 'keychain' : null };
-      lastKeychainError = undefined;
-      return { source: 'keychain' };
     } catch (err) {
       // Falling back rather than failing: without this there is no way to
       // authenticate at all on a headless box, because the config file the
@@ -142,6 +138,16 @@ export async function saveCredentials(creds: PauboxCredentials): Promise<SaveRes
       lastKeychainError = keychainError;
       return { source: 'file', keychainError };
     }
+
+    // An earlier fallback save may have left a plaintext copy in the config
+    // file. Remove it so the keychain holds the only copy, as reported. Done
+    // outside the try above so a failure here surfaces instead of being taken
+    // for a keychain error and written back to the file.
+    if (configStore.getCredentials() !== null) configStore.clearCredentials();
+    lastSource = 'keychain';
+    lastSources = { apiKey: 'keychain', formsApiKey: creds.formsApiKey ? 'keychain' : null };
+    lastKeychainError = undefined;
+    return { source: 'keychain' };
   }
 
   configStore.saveCredentials(creds);
