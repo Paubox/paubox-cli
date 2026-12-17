@@ -157,7 +157,7 @@ password = "hunter2"
         expect.stringContaining('webhooks[0].events: is required'),
         expect.stringContaining('webhooks[0].url: must be an https URL'),
         expect.stringContaining('receiving[0]: needs `domain`'),
-        expect.stringContaining('never a literal password'),
+        expect.stringContaining('receiving[0].mailboxes[0].password: unknown key'),
       ]),
     );
   });
@@ -182,7 +182,7 @@ describe('pull', () => {
     expect(fs.existsSync(path.join(dir, 'paubox/templates/welcome.hbs'))).toBe(true);
     expect(fs.existsSync(path.join(dir, 'paubox/forms/patient-intake.json'))).toBe(true);
 
-    const plan = buildPlan(project, remoteState(), fakeClients().clients, { prune: true, env: {} });
+    const plan = buildPlan(project, remoteState(), fakeClients().clients, { prune: true });
     expect(serializePlan(plan)).toMatchObject({ changes: [], unmanaged: [], errors: [] });
   });
 
@@ -237,7 +237,7 @@ describe('buildPlan', () => {
     edit(file, 'title = "Patient Intake"', 'title = "Patient Intake v2"');
 
     const fakes = fakeClients();
-    const plan = buildPlan(loadProject(file), remoteState(), fakes.clients, { prune: false, env: {} });
+    const plan = buildPlan(loadProject(file), remoteState(), fakes.clients, { prune: false });
     const summary = plan.changes.map((c) => `${c.action} ${c.section} ${c.target}`);
     expect(summary).toEqual([
       'create webhooks https://new.example.com/hook',
@@ -265,12 +265,12 @@ describe('buildPlan', () => {
     const { project } = pulledProject(remoteState({ webhooks: [] }));
     const remote = remoteState({ webhooks: [hook()] });
 
-    const kept = buildPlan(project, remote, fakeClients().clients, { prune: false, env: {} });
+    const kept = buildPlan(project, remote, fakeClients().clients, { prune: false });
     expect(kept.changes).toEqual([]);
     expect(kept.unmanaged).toEqual([{ section: 'webhooks', target: 'https://hooks.example.com/paubox' }]);
 
     const fakes = fakeClients();
-    const pruned = buildPlan(project, remote, fakes.clients, { prune: true, env: {} });
+    const pruned = buildPlan(project, remote, fakes.clients, { prune: true });
     expect(pruned.changes).toHaveLength(1);
     expect(pruned.changes[0]).toMatchObject({ action: 'delete', destructive: true });
     await pruned.changes[0].apply();
@@ -280,7 +280,7 @@ describe('buildPlan', () => {
   it('never touches a section the file leaves out', () => {
     const file = path.join(dir, 'paubox.toml');
     fs.writeFileSync(file, 'version = 1\ntemplates = []\n');
-    const plan = buildPlan(loadProject(file), remoteState(), fakeClients().clients, { prune: true, env: {} });
+    const plan = buildPlan(loadProject(file), remoteState(), fakeClients().clients, { prune: true });
     expect(plan.changes.map((c) => c.section)).toEqual(['templates']);
   });
 
@@ -291,7 +291,7 @@ describe('buildPlan', () => {
       dns_records: [{ ...domain().dns_records[0], value: 'v=DKIM1; p=ROTATED', status: 'pending', failure_reason: 'record_not_found' }],
     });
     const fakes = fakeClients();
-    const plan = buildPlan(project, remoteState({ domains: [unverified] }), fakes.clients, { prune: false, env: {} });
+    const plan = buildPlan(project, remoteState({ domains: [unverified] }), fakes.clients, { prune: false });
     expect(plan.changes[0]).toMatchObject({ action: 'verify', target: 'mail.example.com' });
     expect(plan.changes[0].details).toContain('DKIM TXT paubox._domainkey.mail.example.com: record_not_found');
     expect(plan.warnings[0]).toMatch(/different DNS records/);
@@ -299,27 +299,22 @@ describe('buildPlan', () => {
     expect(fakes.email.verifyDomain).toHaveBeenCalledWith('7');
   });
 
-  it('resolves mailbox passwords from the environment, and blocks the push when one is missing', async () => {
+  it('creates a new mailbox with only its name', async () => {
     const { file } = pulledProject();
-    edit(file, /name = "intake"\n/, 'name = "intake"\n\n[[receiving.mailboxes]]\nname = "billing"\npassword = "env(BILLING_PW)"\n');
-
-    const missing = buildPlan(loadProject(file), remoteState(), fakeClients().clients, { prune: false, env: {} });
-    expect(missing.errors).toEqual([expect.stringContaining('BILLING_PW is not set')]);
+    edit(file, /name = "intake"\n/, 'name = "intake"\n\n[[receiving.mailboxes]]\nname = "billing"\n');
 
     const fakes = fakeClients();
-    const plan = buildPlan(loadProject(file), remoteState(), fakes.clients, { prune: false, env: { BILLING_PW: 's3cret' } });
+    const plan = buildPlan(loadProject(file), remoteState(), fakes.clients, { prune: false });
     expect(plan.errors).toEqual([]);
     expect(plan.changes.map((c) => c.target)).toEqual(['billing@acme.inbound.paubox.com']);
     await plan.changes[0].apply();
-    expect(fakes.email.createMailbox).toHaveBeenCalledWith('3', { name: 'billing', password: 's3cret' });
-    expect(JSON.stringify(serializePlan(plan))).not.toContain('s3cret');
+    expect(fakes.email.createMailbox).toHaveBeenCalledWith('3', { name: 'billing' });
   });
 
   it('errors when the file names ids the account does not have', () => {
     const { project } = pulledProject();
     const plan = buildPlan(project, remoteState({ webhooks: [], forms: [] }), fakeClients().clients, {
       prune: false,
-      env: {},
     });
     expect(plan.errors).toEqual([
       expect.stringContaining(`no subscription ${HOOK_ID}`),
@@ -334,7 +329,7 @@ describe('buildPlan', () => {
       'version = 1\n[[webhooks]]\nurl = "https://hooks.example.com/paubox"\n' +
         'events = ["forms.submission.created", "api_mail_log_delivered"]\n',
     );
-    const plan = buildPlan(loadProject(file), remoteState(), fakeClients().clients, { prune: true, env: {} });
+    const plan = buildPlan(loadProject(file), remoteState(), fakeClients().clients, { prune: true });
     expect(plan.changes).toEqual([]);
   });
 
@@ -343,7 +338,7 @@ describe('buildPlan', () => {
     fs.mkdirSync(path.join(dir, 'f'));
     fs.writeFileSync(path.join(dir, 'f/new.json'), '{"fields":[]}');
     fs.writeFileSync(file, 'version = 1\n[[forms]]\ntitle = "New"\nschema = "f/new.json"\n');
-    const plan = buildPlan(loadProject(file), remoteState({ forms: [] }), fakeClients().clients, { prune: false, env: {} });
+    const plan = buildPlan(loadProject(file), remoteState({ forms: [] }), fakeClients().clients, { prune: false });
     expect(plan.errors).toEqual([expect.stringContaining('forms_customer_id')]);
   });
 });
@@ -387,7 +382,6 @@ describe('templates with repeated names (seen on staging)', () => {
 
     const plan = buildPlan(loadProject(file), remoteState({ templates: dupes }), fakeClients().clients, {
       prune: true,
-      env: {},
     });
     expect(serializePlan(plan)).toMatchObject({ changes: [], unmanaged: [], errors: [] });
   });
@@ -396,7 +390,7 @@ describe('templates with repeated names (seen on staging)', () => {
     const { file } = pulledProject(remoteState({ templates: dupes }));
     fs.writeFileSync(path.join(dir, 'paubox/templates/secure-message-template-2.hbs'), 'TWO');
     const fakes = fakeClients();
-    const plan = buildPlan(loadProject(file), remoteState({ templates: dupes }), fakes.clients, { prune: false, env: {} });
+    const plan = buildPlan(loadProject(file), remoteState({ templates: dupes }), fakes.clients, { prune: false });
     expect(plan.changes.map((c) => c.target)).toEqual(['secure_message_template (12)']);
     await plan.changes[0].apply();
     expect(fakes.email.updateTemplate).toHaveBeenCalledWith(12, { name: 'secure_message_template', body: 'TWO' });
@@ -405,7 +399,7 @@ describe('templates with repeated names (seen on staging)', () => {
   it('renames a template in place when its name changes', () => {
     const { file } = pulledProject();
     fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('name = "welcome"', 'name = "welcome-v2"'));
-    const plan = buildPlan(loadProject(file), remoteState(), fakeClients().clients, { prune: true, env: {} });
+    const plan = buildPlan(loadProject(file), remoteState(), fakeClients().clients, { prune: true });
     expect(plan.changes).toEqual([
       expect.objectContaining({ action: 'update', details: ['name: "welcome" → "welcome-v2"'] }),
     ]);
@@ -417,7 +411,6 @@ describe('templates with repeated names (seen on staging)', () => {
     fs.writeFileSync(file, 'version = 1\n[[templates]]\nname = "secure_message_template"\nfile = "b.hbs"\n');
     const plan = buildPlan(loadProject(file), remoteState({ templates: dupes }), fakeClients().clients, {
       prune: false,
-      env: {},
     });
     expect(plan.errors).toEqual([expect.stringContaining('3 templates on this account are named "secure_message_template" (ids 11, 12, 13)')]);
   });
@@ -425,7 +418,7 @@ describe('templates with repeated names (seen on staging)', () => {
   it('errors on an id the account does not have, and on duplicate ids', () => {
     const { file } = pulledProject();
     fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('id = 5', 'id = 99'));
-    const plan = buildPlan(loadProject(file), remoteState(), fakeClients().clients, { prune: false, env: {} });
+    const plan = buildPlan(loadProject(file), remoteState(), fakeClients().clients, { prune: false });
     expect(plan.errors).toEqual([expect.stringContaining('no template 99')]);
 
     expect(() =>

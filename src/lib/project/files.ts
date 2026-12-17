@@ -151,7 +151,7 @@ function formEntry(form: FormRecord, schema: string): FormConfig {
  * Turns the account's state into a project. Where `previous` (the file being
  * replaced) already names a path for a template or form, that path is kept, so
  * a pull never shuffles files the user has organised; it also keeps local-only
- * settings that the API has no field for (`verify`, mailbox passwords).
+ * settings that the API has no field for (`verify`).
  */
 export function projectFromRemote(remote: RemoteState, previous?: ProjectConfig): PulledProject {
   const config: ProjectConfig = { version: 1 };
@@ -199,16 +199,11 @@ export function projectFromRemote(remote: RemoteState, previous?: ProjectConfig)
   }
 
   if (remote.receiving) {
-    const beforeBoxes = new Map<string, Map<string, string | undefined>>();
-    for (const d of previous?.receiving ?? []) {
-      if (d.domain) beforeBoxes.set(d.domain, new Map(d.mailboxes?.map((m) => [m.name, m.password])));
-    }
     config.receiving = remote.receiving
       .slice()
       .sort((a, b) => String(a.domain.domain).localeCompare(String(b.domain.domain)))
       .map(({ domain, mailboxes }): ReceivingDomainConfig => {
         const name = String(domain.domain).toLowerCase();
-        const passwords = beforeBoxes.get(name);
         return {
           id: domain.id,
           domain: name,
@@ -216,10 +211,8 @@ export function projectFromRemote(remote: RemoteState, previous?: ProjectConfig)
             .slice()
             .sort((a, b) => a.name.localeCompare(b.name))
             .map((m) => {
-              const box: { name: string; quota_bytes?: number; password?: string } = { name: m.name };
+              const box: { name: string; quota_bytes?: number } = { name: m.name };
               if (typeof m.quota_bytes === 'number') box.quota_bytes = m.quota_bytes;
-              const password = passwords?.get(m.name);
-              if (password) box.password = password;
               return box;
             }),
         };
@@ -274,9 +267,6 @@ const HEADER = `# paubox.toml — declarative configuration for your Paubox acco
 # Resources on the account but missing from a section are kept unless you
 # push with --prune. [[domains.dns]] records are what Paubox expects you to
 # publish; push compares them but cannot change them.
-#
-# Never write a secret here. Mailbox passwords take env(VAR_NAME), read from
-# the environment only when push creates the mailbox.
 `;
 
 export function renderProject(config: ProjectConfig): string {

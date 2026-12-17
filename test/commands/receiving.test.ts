@@ -273,13 +273,12 @@ describe('paubox receiving mailboxes create', () => {
 
     await createProgram().parseAsync([
       'node', 'paubox', 'receiving', 'mailboxes', 'create', '3',
-      '--name', 'support', '--password', 'secret', '--quota-bytes', '1073741824',
+      '--name', 'support', '--quota-bytes', '1073741824',
     ]);
 
     expect(collectOutput(spy)).toContain('Mailbox created: 10 (support)');
     expect(MockPauboxApiClient.prototype.createMailbox).toHaveBeenCalledWith('3', {
       name: 'support',
-      password: 'secret',
       quota_bytes: 1073741824,
     });
     spy.mockRestore();
@@ -294,12 +293,11 @@ describe('paubox receiving mailboxes create', () => {
 
     await createProgram().parseAsync([
       'node', 'paubox', 'receiving', 'mailboxes', 'create', '3',
-      '--name', 'test', '--password', 'pw',
+      '--name', 'test',
     ]);
 
     expect(MockPauboxApiClient.prototype.createMailbox).toHaveBeenCalledWith('3', {
       name: 'test',
-      password: 'pw',
     });
     spy.mockRestore();
   });

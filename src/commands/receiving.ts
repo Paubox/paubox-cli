@@ -140,18 +140,15 @@ export function registerReceivingCommands(program: Command): void {
     .command('create <domainId>')
     .description('Create a mailbox')
     .requiredOption('--name <name>', 'Mailbox name')
-    .requiredOption('--password <password>', 'Mailbox password')
     .option('--quota-bytes <n>', 'Mailbox quota in bytes')
     .action(async (domainId: string, cmdOpts: {
       name: string;
-      password: string;
       quotaBytes?: string;
     }) => {
       const opts = program.opts<OutputOptions>();
       const client = await requireClient();
       const result = await client.createMailbox(domainId, {
         name: cmdOpts.name,
-        password: cmdOpts.password,
         ...(cmdOpts.quotaBytes !== undefined
           ? { quota_bytes: parseInt(cmdOpts.quotaBytes, 10) }
           : {}),

@@ -46,7 +46,7 @@ async function planFor(project: LoadedProject, clients: ProjectClients, prune: b
     managedSections(project),
     project.config.project?.forms_customer_id,
   );
-  return buildPlan(project, remote, clients, { prune, env: process.env });
+  return buildPlan(project, remote, clients, { prune });
 }
 
 const collect = (value: string, previous: string[] = []) => [...previous, value];
