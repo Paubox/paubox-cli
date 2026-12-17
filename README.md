@@ -43,7 +43,7 @@ npm install -g paubox-cli
 ## Quick Start
 
 ```bash
-# Authenticate with your Paubox API credentials
+# Sign in: asks whether to use your browser or paste an API key
 paubox auth login
 
 # Send an email
@@ -60,17 +60,50 @@ paubox status <trackingId>
 Manage Paubox API credentials.
 
 ```bash
-paubox auth login          # Prompt for API key; validate and store
+paubox auth login          # Ask how to sign in: with your browser, or by pasting an API key
+paubox auth login --web    # Sign in with your browser
+paubox auth login --key    # Paste an API key (read from standard input when there is no terminal)
 paubox auth set-forms-key  # Prompt for a Forms API key (scoped key with the "forms" scope)
-paubox auth logout         # Remove stored credentials (including the Forms API key)
+paubox auth logout         # Revoke a browser sign-in, then remove stored credentials
 paubox auth status         # Show current authentication state
 ```
 
-Credentials are stored in the OS keychain (macOS Keychain, Windows Credential Vault, Linux Secret Service) when available. If the keychain is unavailable, they fall back to a local config file (`~/.config/paubox/config.json` on Linux/macOS, `%APPDATA%\paubox\config.json` on Windows).
+Credentials are stored in the OS keychain (macOS Keychain, Windows Credential Vault, Linux Secret Service) when available. If the keychain is unavailable, they fall back to a local config file (`~/.config/paubox/config.json` on Linux/macOS, `%APPDATA%\paubox\config.json` on Windows). A browser sign-in and a pasted key are stored in the same place.
+
+#### Signing in
+
+In a terminal, `paubox auth login` asks how you want to sign in:
+
+- **Sign in with your browser.** The CLI opens next.paubox.com, where an account admin picks what the CLI may do (for example Email API and Forms) and approves. Paubox then creates a scoped API key for this computer, and the CLI stores it. The approval appears in the dashboard under **Settings → Authorized Apps**, where it can be revoked. If no browser opens, the CLI prints the sign-in URL to stderr; open it on the same computer. The approval must finish within 5 minutes.
+- **Paste an API key.** Create a key in the dashboard under **Settings → API Keys** and paste it. The CLI checks it with the Email API before storing it.
+
+`--web` and `--key` skip the question. Where there is no terminal to ask in (CI, a pipe, an agent), `paubox auth login` needs one of them and fails otherwise:
+
+```bash
+paubox auth login --web                          # An agent can run this; you approve in your browser
+printf '%s' "$PAUBOX_KEY" | paubox auth login --key   # Reads the key from standard input
+```
+
+Browser sign-in listens on `127.0.0.1` for the approval, so it needs a browser on the same computer. Over SSH, paste a key instead.
+
+#### Which key a command uses
+
+1. `PAUBOX_API_KEY` and `PAUBOX_FORMS_API_KEY`, when set, outrank anything stored. Each is read on its own, so one can come from the environment while the other comes from the keychain.
+2. Otherwise, the key stored by `paubox auth login` or `paubox auth set-forms-key`.
+
+`paubox auth login` warns when `PAUBOX_API_KEY` is set, because the key it just stored won't be used until you unset it. In CI, set the environment variables and skip `auth login`. `paubox auth status` shows where each key came from.
+
+#### Signing out
+
+`paubox auth logout` revokes a browser sign-in at Paubox, so its key stops working everywhere and the approval leaves Settings → Authorized Apps. A pasted key is only removed from this computer: it keeps working until you delete it in the dashboard. If Paubox can't be reached, the CLI still removes the stored key and tells you to revoke the sign-in under Settings → Authorized Apps.
+
+Signing in again works the same way: `paubox auth login` revokes the browser sign-in it replaces, so no approved key is left behind on Paubox with no copy on this computer.
 
 #### Forms API key
 
-The authenticated `paubox forms` subcommands (`list`, `stats`, `submissions`, `export-csv`, `export-pdf`, `archive`, `unarchive`, `copy`, `create`, `update`) require a **scoped API key with the `forms` scope**. Store it with:
+The authenticated `paubox forms` subcommands (`list`, `stats`, `submissions`, `export-csv`, `export-pdf`, `archive`, `unarchive`, `copy`, `create`, `update`) require a **scoped API key with the `forms` scope**.
+
+If you sign in with your browser and approve Forms, the CLI uses that key for these commands too, and you don't need a separate Forms key. Otherwise, store one with:
 
 ```bash
 paubox auth set-forms-key
@@ -908,6 +941,8 @@ accepted is reported rather than repeated.
 |----------|-------------|
 | `PAUBOX_API_KEY` | Email API key. Takes precedence over anything stored, and needs no keychain — this is how to authenticate on a headless machine. |
 | `PAUBOX_FORMS_API_KEY` | Scoped API key used by `paubox forms` and `paubox webhooks`. Same precedence. |
+| `PAUBOX_SIGN_IN_URL` | Override the approval page `paubox auth login --web` opens. Defaults to `https://next.paubox.com/mcp/approval`. Must be an `http` or `https` URL. |
+| `PAUBOX_IAM_URL` | Override the IAM base URL that browser sign-in and `paubox auth logout` call. Defaults to `https://apx.paubox.com/iam`. Must be an `http` or `https` URL. |
 | `PAUBOX_FORMS_URL` | Override the Forms API base URL. Defaults to `https://apx.paubox.com/forms`. Must be an `http` or `https` URL. |
 | `PAUBOX_WEBHOOKS_URL` | Override the webhooks API base URL used by `paubox webhooks`. Defaults to `https://api.paubox.com/v1/webhooks`. Must be an `http` or `https` URL. |
 | `PAUBOX_TIMEOUT` | Per-request timeout in seconds. Defaults to `30`. `--timeout` takes precedence. |
@@ -948,9 +983,10 @@ patching and rebuilding:
 ```bash
 PAUBOX_FORMS_URL=https://api.staging.paubox.net/forms paubox forms list
 PAUBOX_WEBHOOKS_URL=https://api.staging.paubox.net/v1/webhooks paubox webhooks list
+PAUBOX_SIGN_IN_URL=https://next.stg.pauboxlab.com/mcp/approval PAUBOX_IAM_URL=https://api.stg.pauboxlab.com/iam paubox auth login --web
 ```
 
-Your Forms API key is sent to whatever host these resolve to, so only point them at
+Your keys are sent to whatever host these resolve to, so only point them at
 Paubox-operated environments.
 
 ## Versioning and stability
