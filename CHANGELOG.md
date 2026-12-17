@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.6.1](https://github.com/Paubox/paubox-cli/compare/paubox-cli-v2.6.0...paubox-cli-v2.6.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **receiving:** mailboxes take no password ([#87](https://github.com/Paubox/paubox-cli/issues/87)) ([ad9f4af](https://github.com/Paubox/paubox-cli/commit/ad9f4af0f209c5fd7fc043776d28c7cac624c9d2))
+
 ## [2.6.0](https://github.com/Paubox/paubox-cli/compare/paubox-cli-v2.5.1...paubox-cli-v2.6.0) (2026-12-15)
 
 
