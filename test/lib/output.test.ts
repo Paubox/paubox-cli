@@ -111,6 +111,24 @@ describe('printError', () => {
     expect(written).toContain('Request ID: pbcli-abc-123');
     spy.mockRestore();
   });
+
+  // Messages quote paubox.toml strings and remote names, so an OSC 52
+  // (clipboard write) sequence must not reach the terminal intact.
+  it('flattens control characters in every part of the error', () => {
+    const spy = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const osc = '\u001b]52;c;ZXZpbA==\u0007';
+    output.printError(`no template 9 (${osc})`, {
+      problems: [`templates[0].name: ${osc}`, `forms[0].schema: cannot read ${osc}`],
+      suggestion: `fix ${osc}`,
+      requestId: `pbcli-1${osc}`,
+    });
+    const written = spy.mock.calls.map((c) => c[0] as string).join('');
+    expect(written).not.toContain('\u001b');
+    expect(written).not.toContain('\u0007');
+    expect(written).toContain('no template 9 ( ]52;c;ZXZpbA== )');
+    expect(written).toContain('templates[0].name:  ]52;c;ZXZpbA== ');
+    spy.mockRestore();
+  });
 });
 
 describe('printErrorJson', () => {

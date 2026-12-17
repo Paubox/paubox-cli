@@ -3,7 +3,7 @@ import type { Command } from 'commander';
 import { FormsApiClient } from '../lib/forms-api';
 import { resolveAttachments } from '../lib/api';
 import { ConfigError, ValidationError } from '../lib/errors';
-import { printJson, printSuccess, printInfo } from '../lib/output';
+import { printJson, printSuccess, printInfo, oneLine } from '../lib/output';
 import { registerFormsAdminCommands } from './forms-admin';
 import { registerFormsWebhookCommands } from './forms-webhooks';
 import type { OutputOptions } from '../types';
@@ -82,9 +82,12 @@ export function registerFormsCommands(program: Command): void {
       if (opts.json) {
         printJson(result);
       } else {
-        printInfo(`Form:        ${result.title}`, opts);
-        printInfo(`ID:          ${result.id}`, opts);
-        printInfo(`Description: ${result.description}`, opts);
+        // The form's owner, who may be any Paubox customer, writes these
+        // fields; strip control and bidi characters before they reach the
+        // terminal. String() keeps the old text for null and numbers.
+        printInfo(`Form:        ${oneLine(String(result.title))}`, opts);
+        printInfo(`ID:          ${oneLine(String(result.id))}`, opts);
+        printInfo(`Description: ${oneLine(String(result.description))}`, opts);
         printInfo(`Active:      ${result.active}`, opts);
         printInfo(`Submissions: ${result.submission_count}`, opts);
         printInfo(`Signable:    ${result.signable}`, opts);

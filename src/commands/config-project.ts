@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import { confirm } from '@inquirer/prompts';
 import type { Command } from 'commander';
 import { ValidationError } from '../lib/errors';
-import { printInfo, printJson, printSuccess, printWarning } from '../lib/output';
+import { oneLine, printInfo, printJson, printSuccess, printWarning } from '../lib/output';
 import { DEFAULT_FILE, loadProject, projectFromRemote, writeProject } from '../lib/project/files';
 import type { LoadedProject } from '../lib/project/files';
 import { buildPlan, managedSections, serializePlan } from '../lib/project/plan';
@@ -186,7 +186,7 @@ export function registerProjectConfigCommands(config: Command, program: Command)
         } catch (err) {
           // Say exactly where it stopped: the changes before this one are
           // live, and the next diff shows what is left.
-          const where = `${change.action} ${change.section} ${change.target}`;
+          const where = `${change.action} ${change.section} ${oneLine(change.target)}`;
           if (opts.json) {
             printJson({ ...serializePlan(plan), applied, failed: { index, section: change.section, action: change.action, target: change.target } });
           } else {
@@ -205,8 +205,8 @@ export function registerProjectConfigCommands(config: Command, program: Command)
           ...(result?.data ?? {}),
         });
         if (!opts.json) {
-          printSuccess(`${change.action} ${change.section} ${change.target}`, opts);
-          for (const note of result?.notes ?? []) printInfo(`  ${note}`, opts);
+          printSuccess(`${change.action} ${change.section} ${oneLine(change.target)}`, opts);
+          for (const note of result?.notes ?? []) printInfo(`  ${oneLine(note)}`, opts);
         }
       }
 

@@ -49,20 +49,24 @@ export interface ErrorDetails {
   requestId?: string;
 }
 
+/**
+ * Error text often quotes values from outside the CLI (paubox.toml strings,
+ * remote names, API messages), so every part is flattened with oneLine().
+ */
 export function printError(message: string, details: ErrorDetails = {}): void {
-  process.stderr.write(chalk.red('✗ ') + message + '\n');
+  process.stderr.write(chalk.red('✗ ') + oneLine(message) + '\n');
   // A single problem is already the headline; only list them when there are several.
   const problems = details.problems ?? [];
   if (problems.length > 1) {
     for (const problem of problems) {
-      process.stderr.write(chalk.red('  • ') + problem + '\n');
+      process.stderr.write(chalk.red('  • ') + oneLine(problem) + '\n');
     }
   }
   if (details.suggestion) {
-    process.stderr.write(chalk.dim('  Hint: ') + details.suggestion + '\n');
+    process.stderr.write(chalk.dim('  Hint: ') + oneLine(details.suggestion) + '\n');
   }
   if (details.requestId) {
-    process.stderr.write(chalk.dim(`  Request ID: ${details.requestId}`) + '\n');
+    process.stderr.write(chalk.dim(`  Request ID: ${oneLine(details.requestId)}`) + '\n');
   }
 }
 

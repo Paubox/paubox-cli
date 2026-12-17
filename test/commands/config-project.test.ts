@@ -155,6 +155,48 @@ describe('paubox config push', () => {
     webhooks.updateSubscription.mockRejectedValue(new Error('boom'));
     await expect(run('config', 'push', '--yes')).rejects.toThrow('boom');
   });
+
+  describe('with control characters in a name', () => {
+    // A TOML basic string can carry an OSC 52 (clipboard write) sequence.
+    const escaped = 'https://hooks.example.com/paubox\\u001b]52;c;ZXZpbA==\\u0007';
+
+    beforeEach(() => {
+      fs.writeFileSync(
+        file,
+        fs.readFileSync(file, 'utf8').replace('url = "https://hooks.example.com/paubox"', `url = "${escaped}"`),
+      );
+    });
+
+    async function capture(...args: string[]): Promise<string> {
+      const out = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
+      const err = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+      try {
+        await createProgram().parseAsync(['node', 'paubox', ...args]).catch(() => undefined);
+        return [...out.mock.calls, ...err.mock.calls].map((c) => String(c[0])).join('');
+      } finally {
+        out.mockRestore();
+        err.mockRestore();
+      }
+    }
+
+    it('flattens them in the lines printed after applying', async () => {
+      webhooks.updateSubscription.mockResolvedValue({});
+      const written = await capture('config', 'push', '--yes');
+      expect(webhooks.updateSubscription).toHaveBeenCalled();
+      expect(written).toContain('update webhooks https://hooks.example.com/paubox ]52;c;ZXZpbA== ');
+      // Colour codes may be present when Jest forces colour; the OSC must not be.
+      expect(written).not.toContain('\u001b]52');
+      expect(written).not.toContain('\u0007');
+    });
+
+    it('flattens them in the warning about where it stopped', async () => {
+      webhooks.updateSubscription.mockRejectedValue(new Error('boom'));
+      const written = await capture('config', 'push', '--yes');
+      expect(written).toContain('Stopped at update webhooks https://hooks.example.com/paubox ]52;c;ZXZpbA== ');
+      expect(written).not.toContain('\u001b]52');
+      expect(written).not.toContain('\u0007');
+    });
+  });
 });
 
 describe('existing config commands', () => {
