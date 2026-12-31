@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.7.0](https://github.com/Paubox/paubox-cli/compare/paubox-cli-v2.6.1...paubox-cli-v2.7.0) (2026-12-31)
+
+
+### Features
+
+* **forms:** forms analytics, and completion rate in forms stats ([#90](https://github.com/Paubox/paubox-cli/issues/90)) ([e04ab9b](https://github.com/Paubox/paubox-cli/commit/e04ab9b2184683cfb792e29fbe42492ab2118958))
+
 ## [2.6.1](https://github.com/Paubox/paubox-cli/compare/paubox-cli-v2.6.0...paubox-cli-v2.6.1) (2026-12-17)
 
 
