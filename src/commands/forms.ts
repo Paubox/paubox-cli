@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import type { Command } from 'commander';
 import { FormsApiClient } from '../lib/forms-api';
 import { resolveAttachments } from '../lib/api';
+import * as credentials from '../lib/credentials';
 import { ConfigError, ValidationError } from '../lib/errors';
 import { printJson, printSuccess, printInfo } from '../lib/output';
 import { registerFormsAdminCommands } from './forms-admin';
@@ -59,6 +60,12 @@ function readDataFile(filePath: string): Record<string, string> {
   }
 
   return obj as Record<string, string>;
+}
+
+/** The Forms key, else the Email API key, whose scopes may cover forms too. */
+async function loadFormsKey(): Promise<string | null> {
+  const creds = await credentials.loadCredentials();
+  return creds?.formsApiKey || creds?.apiKey || null;
 }
 
 interface FormsSubmitCmdOptions {
@@ -121,10 +128,14 @@ export function registerFormsCommands(program: Command): void {
         : undefined;
 
       const client = new FormsApiClient();
-      await client.submitForm(formId, {
-        form_data: formData,
-        ...(attachments ? { attachments } : {}),
-      });
+      await client.submitForm(
+        formId,
+        {
+          form_data: formData,
+          ...(attachments ? { attachments } : {}),
+        },
+        loadFormsKey,
+      );
 
       if (opts.json) {
         printJson({ status: 'ok', formId });

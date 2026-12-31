@@ -185,7 +185,7 @@ A domain is `not_started` until you run `verify`, then `pending` while Paubox lo
 
 ### `paubox forms`
 
-Work with Paubox forms. Two commands are public and require no authentication (`forms get`, `forms submit`). All other subcommands are authenticated and require a Forms API key — a scoped API key with the `forms` scope, stored via [`paubox auth set-forms-key`](#forms-api-key).
+Work with Paubox forms. Two commands are public and require no authentication (`forms get`, and `forms submit` unless the form [requires hCaptcha](#forms-that-require-hcaptcha)). All other subcommands are authenticated and require a Forms API key — a scoped API key with the `forms` scope, stored via [`paubox auth set-forms-key`](#forms-api-key).
 
 #### `forms get <formId>`
 
@@ -234,6 +234,10 @@ With `--json`:
 ```json
 { "status": "ok", "formId": "<formId>" }
 ```
+
+##### Forms that require hCaptcha
+
+A form can require hCaptcha, which only a person on the form page can pass. For such a form, `forms submit` sends the response with your saved Forms API key, or your Email API key if you have no Forms key. The key needs the `forms` scope and access to the form. It is sent only when the form asks for it. Without such a key, nothing is submitted, the command exits with code 4, and `--json` errors carry `"code": "captcha_required"`.
 
 #### Authenticated subcommands
 

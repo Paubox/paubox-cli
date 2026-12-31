@@ -8,6 +8,8 @@ export interface ErrorContext {
   operation: string;
   /** Per-status suggestion overrides, for cases a caller knows better than we do. */
   hints?: Partial<Record<number, string>>;
+  /** Suggestions by the response's error code. They win over `hints`. */
+  codeHints?: Record<string, string>;
   /** The `X-Request-Id` sent with the failing request. */
   requestId?: string;
 }
@@ -142,7 +144,8 @@ function errorFields(body: string): ErrorFields {
   const name = nonEmpty(obj.name);
   if (name) return { name };
   const first = Array.isArray(obj.errors) ? (obj.errors[0] as unknown) : undefined;
-  if (typeof first !== 'object' || first === null) return {};
+  // pb_rforms: {"message": "...", "code": "captcha_required"}
+  if (typeof first !== 'object' || first === null) return { code: nonEmpty(obj.code) };
   const entry = first as Record<string, unknown>;
   const code = typeof entry.code === 'number' || typeof entry.code === 'string' ? entry.code : undefined;
   return { name: nonEmpty(entry.title), details: nonEmpty(entry.details), code };
@@ -203,9 +206,8 @@ export async function throwForResponse(response: Response, ctx: ErrorContext): P
   const status = response.status;
   const body = await safeText(response);
   const detail = extractMessage(body);
-  const hint = ctx.hints?.[status];
-
   const fields = errorFields(body);
+  const hint = ctx.codeHints?.[String(fields.code)] ?? ctx.hints?.[status];
 
   const fail = (err: PauboxError): never => {
     err.requestId = ctx.requestId;

@@ -81,6 +81,13 @@ function sanitizePathSegment(value: string, label: string, requireUuid: boolean)
 const FORM_NOT_FOUND_HINT =
   'Check the form ID. Run `paubox forms list` to see the forms on this account.';
 
+/** The error code of a form that requires hCaptcha, which a person passes on the form page. */
+const CAPTCHA_REQUIRED = 'captcha_required';
+
+const CAPTCHA_REQUIRED_HINT =
+  'This form requires hCaptcha, so nothing was submitted. To submit it from the CLI, save an API key that ' +
+  'has the "forms" scope and can access the form with `paubox auth set-forms-key`. Anyone else can submit it on the form page.';
+
 export class FormsApiClient {
   private readonly apiKey: string | null;
   private readonly baseUrl: string;
@@ -106,25 +113,48 @@ export class FormsApiClient {
     return response.json() as Promise<FormGetResponse>;
   }
 
-  async submitForm(formId: string, payload: FormSubmissionPayload): Promise<void> {
+  /**
+   * Submit a response. The first request carries no key: forms take responses
+   * from anyone, and a key would also let one into an unpublished form. A form
+   * that requires hCaptcha refuses it and takes a key that can access the form
+   * instead, so only then is `loadApiKey` called and the response sent again.
+   * The refused request stored nothing, so this can't create a duplicate.
+   */
+  async submitForm(
+    formId: string,
+    payload: FormSubmissionPayload,
+    loadApiKey?: () => Promise<string | null>,
+  ): Promise<void> {
     const safeFormId = sanitizePathSegment(formId, 'formId', false);
-    await this.http.request(
-      `${this.baseUrl}/api/forms/${safeFormId}/submissions`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      },
-      {
-        operation: 'Submit form',
-        anonymous: true,
-        hints: {
-          404: FORM_NOT_FOUND_HINT,
-          422: 'Check that your field names and values match the form definition. ' +
-            'Run `paubox forms get <formId>` to see the fields this form expects.',
+    const body = JSON.stringify(payload);
+    const post = (auth: Record<string, string>): Promise<Response> =>
+      this.http.request(
+        `${this.baseUrl}/api/forms/${safeFormId}/submissions`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...auth },
+          body,
         },
-      },
-    );
+        {
+          operation: 'Submit form',
+          anonymous: true,
+          hints: {
+            404: FORM_NOT_FOUND_HINT,
+            422: 'Check that your field names and values match the form definition. ' +
+              'Run `paubox forms get <formId>` to see the fields this form expects.',
+          },
+          codeHints: { [CAPTCHA_REQUIRED]: CAPTCHA_REQUIRED_HINT },
+        },
+      );
+
+    try {
+      await post({});
+    } catch (err) {
+      if (!(err instanceof ApiError) || err.apiCode !== CAPTCHA_REQUIRED) throw err;
+      const apiKey = await loadApiKey?.();
+      if (!apiKey) throw err;
+      await post({ Authorization: `Bearer ${apiKey}` });
+    }
   }
 
   private formsRequest(

@@ -245,6 +245,8 @@ export interface RequestContext {
   operation: string;
   /** Per-status suggestion overrides for cases the caller knows better. */
   hints?: Partial<Record<number, string>>;
+  /** Suggestions by the response's error code. They win over `hints`. */
+  codeHints?: Record<string, string>;
   /** Skip the Authorization header — for the public, unauthenticated routes. */
   anonymous?: boolean;
   /** Safe to replay. Defaults to true for GET and false for everything else. */
@@ -337,6 +339,7 @@ export class HttpClient {
         service: this.config.service,
         operation: ctx.operation,
         hints: ctx.hints,
+        codeHints: ctx.codeHints,
         requestId,
       };
       return throwForResponse(response, errorCtx);

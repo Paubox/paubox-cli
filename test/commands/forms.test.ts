@@ -11,7 +11,10 @@ jest.mock('../../src/lib/api', () => ({
   resolveAttachments: jest.fn(),
 }));
 
+jest.mock('../../src/lib/credentials');
+
 import { resolveAttachments } from '../../src/lib/api';
+import * as credentials from '../../src/lib/credentials';
 
 const MockFormsApiClient = FormsApiClient as jest.MockedClass<typeof FormsApiClient>;
 const mockResolveAttachments = resolveAttachments as jest.Mock;
@@ -100,6 +103,7 @@ describe('paubox forms submit', () => {
     expect(MockFormsApiClient.prototype.submitForm).toHaveBeenCalledWith(
       'abc123',
       expect.objectContaining({ form_data: { name: 'Jane' } }),
+      expect.any(Function),
     );
   });
 
@@ -118,6 +122,7 @@ describe('paubox forms submit', () => {
       expect.objectContaining({
         form_data: { first: 'Jane', last: 'Doe', token: 'abc=def' },
       }),
+      expect.any(Function),
     );
   });
 
@@ -136,6 +141,7 @@ describe('paubox forms submit', () => {
       expect.objectContaining({
         form_data: { email: 'jane@example.com', role: 'admin' },
       }),
+      expect.any(Function),
     );
   });
 
@@ -293,5 +299,21 @@ describe('paubox forms submit', () => {
         '--data', 'x=y',
       ]),
     ).rejects.toThrow('Payload too large');
+  });
+
+  it.each([
+    [{ apiKey: 'email-key', formsApiKey: 'forms-key' }, 'forms-key'],
+    [{ apiKey: 'email-key' }, 'email-key'],
+    [{ apiKey: '' }, null],
+    [null, null],
+  ])('offers the saved key for %j, reading it only if asked', async (creds, expected) => {
+    const loadCredentials = (credentials.loadCredentials as jest.Mock).mockResolvedValue(creds);
+    jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
+
+    await createProgram().parseAsync(['node', 'paubox', 'forms', 'submit', 'abc123', '--data', 'a=b']);
+
+    expect(loadCredentials).not.toHaveBeenCalled();
+    const loadApiKey = (MockFormsApiClient.prototype.submitForm as jest.Mock).mock.calls[0][2];
+    await expect(loadApiKey()).resolves.toBe(expected);
   });
 });
