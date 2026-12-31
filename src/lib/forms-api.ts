@@ -18,6 +18,7 @@ import type { FetchFn } from './http';
 import type {
   CreateFormBody,
   FormGetResponse,
+  FormAnalyticsResponse,
   FormListResponse,
   FormRecord,
   FormStatsResponse,
@@ -167,6 +168,20 @@ export class FormsApiClient {
     const url = `${this.baseUrl}/api/forms/stats${qs ? `?${qs}` : ''}`;
     const response = await this.formsRequest(url, undefined, 'Get form stats');
     return response.json() as Promise<FormStatsResponse>;
+  }
+
+  async getFormAnalytics(
+    formId: string,
+    range: { from?: string; to?: string } = {},
+  ): Promise<FormAnalyticsResponse> {
+    const safeFormId = sanitizePathSegment(formId, 'formId', true);
+    const query = new URLSearchParams();
+    if (range.from !== undefined) query.set('from', range.from);
+    if (range.to !== undefined) query.set('to', range.to);
+    const qs = query.toString();
+    const url = `${this.baseUrl}/api/forms/${safeFormId}/analytics${qs ? `?${qs}` : ''}`;
+    const response = await this.formsRequest(url, undefined, 'Get form analytics');
+    return response.json() as Promise<FormAnalyticsResponse>;
   }
 
   async getFormAdmin(formId: string): Promise<FormRecord> {

@@ -70,7 +70,7 @@ Credentials are stored in the OS keychain (macOS Keychain, Windows Credential Va
 
 #### Forms API key
 
-The authenticated `paubox forms` subcommands (`list`, `stats`, `submissions`, `export-csv`, `export-pdf`, `archive`, `unarchive`, `copy`, `create`, `update`) require a **scoped API key with the `forms` scope**. Store it with:
+The authenticated `paubox forms` subcommands (`list`, `stats`, `analytics`, `submissions`, `export-csv`, `export-pdf`, `archive`, `unarchive`, `copy`, `create`, `update`) require a **scoped API key with the `forms` scope**. Store it with:
 
 ```bash
 paubox auth set-forms-key
@@ -237,7 +237,7 @@ With `--json`:
 
 #### Authenticated subcommands
 
-The following subcommands require a Forms API key (see [Forms API key](#forms-api-key)). All of them respect the global `--json` flag; with `--json`, list/stats/copy commands print the raw API response.
+The following subcommands require a Forms API key (see [Forms API key](#forms-api-key)). All of them respect the global `--json` flag; with `--json`, list/stats/analytics/copy commands print the raw API response.
 
 ##### `forms list`
 
@@ -263,12 +263,28 @@ Human output is one line per form (`<id>  <title>  active=<bool> archived=<bool>
 
 ##### `forms stats`
 
-Show form statistics: active form count, total submissions, and submissions in the last 7 days.
+Show form statistics: active forms, total submissions, the last 7 days' submissions beside the 7 days before, and the last 7 days' completion rate.
 
 ```bash
 paubox forms stats                     # defaults to the API key's customer
 paubox forms stats --customer-id 42
 ```
+
+##### `forms analytics <formId>`
+
+Show one form's starts, completions, completion rate and submissions, in total and for each day with activity.
+
+```bash
+paubox forms analytics <formId>                                      # last 30 days
+paubox forms analytics <formId> --from 2026-12-25 --to 2026-12-31
+```
+
+| Flag | Description |
+|------|-------------|
+| `--from <date>` | First UTC day, `YYYY-MM-DD` (default: 29 days before `--to`) |
+| `--to <date>` | Last UTC day, `YYYY-MM-DD` (default: today). A range can cover at most 366 days |
+
+A start is the first answer someone enters on the public form page. Starts and completions have been counted since December 25, 2026, so submissions can be higher than completions.
 
 ##### `forms submissions <formId>`
 

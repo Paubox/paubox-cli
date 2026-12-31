@@ -31,6 +31,20 @@ function parseBoolStrict(value: string, optionName: string): boolean {
   return value === 'true';
 }
 
+function parseDay(value: string | undefined, optionName: string): string | undefined {
+  if (value !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    throw new ValidationError(`${optionName} must be a date like 2026-12-31. Got "${value}".`);
+  }
+  return value;
+}
+
+/** Capped at 100%: a form started before the range can be completed inside it. */
+function completionRate(completions: number, starts: number): string {
+  if (starts <= 0) return '- (no starts counted)';
+  const percent = Math.min(100, Math.round((100 * completions) / starts));
+  return `${percent}% (${completions} of ${starts} starts)`;
+}
+
 function parseChoice<T extends string>(
   value: string,
   optionName: string,
@@ -82,6 +96,11 @@ interface ListCmdOptions {
 
 interface StatsCmdOptions {
   customerId?: string;
+}
+
+interface AnalyticsCmdOptions {
+  from?: string;
+  to?: string;
 }
 
 interface SubmissionsCmdOptions {
@@ -204,6 +223,62 @@ export function registerFormsAdminCommands(forms: Command, program: Command): vo
       printInfo(`Active forms:            ${result.active_form_count}`, opts);
       printInfo(`Total submissions:       ${result.total_submission_count}`, opts);
       printInfo(`Submissions (last 7d):   ${result.submissions_last_7_days}`, opts);
+      if (result.submissions_previous_7_days !== undefined) {
+        printInfo(`Submissions (prior 7d):  ${result.submissions_previous_7_days}`, opts);
+      }
+      if (result.starts_last_7_days !== undefined && result.completions_last_7_days !== undefined) {
+        printInfo(
+          `Completion rate (7d):    ${completionRate(result.completions_last_7_days, result.starts_last_7_days)}`,
+          opts,
+        );
+      }
+    });
+
+  forms
+    .command('analytics <formId>')
+    .description("Show a form's starts, completions and submissions by day (requires a Forms API key)")
+    .option('--from <date>', 'First UTC day, YYYY-MM-DD (default: 29 days before --to)')
+    .option('--to <date>', 'Last UTC day, YYYY-MM-DD (default: today)')
+    .action(async (formId: string, cmdOpts: AnalyticsCmdOptions) => {
+      const opts = program.opts<OutputOptions>();
+      const range = {
+        from: parseDay(cmdOpts.from, '--from'),
+        to: parseDay(cmdOpts.to, '--to'),
+      };
+
+      const client = await createClient();
+      const result = await client.getFormAnalytics(formId, range);
+
+      if (opts.json) {
+        printJson(result);
+        return;
+      }
+
+      const total = (key: 'start_count' | 'completion_count' | 'submission_count'): number =>
+        result.days.reduce((sum, day) => sum + day[key], 0);
+      const starts = total('start_count');
+      const completions = total('completion_count');
+
+      printInfo(`Range:            ${result.from} to ${result.to} (UTC)`, opts);
+      printInfo(`Starts:           ${starts}`, opts);
+      printInfo(`Completions:      ${completions}`, opts);
+      printInfo(`Completion rate:  ${completionRate(completions, starts)}`, opts);
+      printInfo(`Submissions:      ${total('submission_count')}`, opts);
+
+      const active = result.days.filter(
+        (day) => day.start_count || day.completion_count || day.submission_count,
+      );
+      printInfo('', opts);
+      if (active.length === 0) {
+        printInfo('No activity in this range.', opts);
+        return;
+      }
+      const row = (...cells: (string | number)[]): string =>
+        cells.map((cell, i) => (i === 0 ? String(cell).padEnd(10) : String(cell).padStart(13))).join('');
+      printInfo(row('Day', 'Starts', 'Completions', 'Submissions'), opts);
+      for (const day of active) {
+        printInfo(row(day.day, day.start_count, day.completion_count, day.submission_count), opts);
+      }
     });
 
   forms

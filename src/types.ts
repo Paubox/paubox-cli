@@ -170,6 +170,25 @@ export interface FormStatsResponse {
   active_form_count: number;
   total_submission_count: number;
   submissions_last_7_days: number;
+  // Added in pb_rforms v1.22.0.
+  submissions_previous_7_days?: number;
+  starts_last_7_days?: number;
+  completions_last_7_days?: number;
+}
+
+export interface FormDayCounts {
+  day: string;
+  start_count: number;
+  completion_count: number;
+  submission_count: number;
+}
+
+export interface FormAnalyticsResponse {
+  /** UTC days, both included. */
+  from: string;
+  to: string;
+  /** Every day in the range, oldest first. */
+  days: FormDayCounts[];
 }
 
 export interface CreateFormBody {
