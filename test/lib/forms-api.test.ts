@@ -327,6 +327,25 @@ describe('FormsApiClient.getFormStats', () => {
   });
 });
 
+describe('FormsApiClient.getFormAnalytics', () => {
+  it('reads one form, with only the dates given', async () => {
+    const mockFetch = makeAuthFetch(200, { from: '2026-12-01', to: '2026-12-02', days: [] });
+    const client = makeClient(mockFetch);
+    await client.getFormAnalytics(FORM_UUID);
+    await client.getFormAnalytics(FORM_UUID, { from: '2026-12-01', to: '2026-12-02' });
+    expect(mockFetch.mock.calls.map(([url]) => url)).toEqual([
+      `${BASE}/api/forms/${FORM_UUID}/analytics`,
+      `${BASE}/api/forms/${FORM_UUID}/analytics?from=2026-12-01&to=2026-12-02`,
+    ]);
+  });
+
+  it('refuses an id that is not a UUID before any request', async () => {
+    const mockFetch = makeAuthFetch(200, {});
+    await expect(makeClient(mockFetch).getFormAnalytics('../stats')).rejects.toThrow();
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+});
+
 describe('FormsApiClient.getFormAdmin', () => {
   it('calls GET /api/forms/:id with Bearer header and a UUID id', async () => {
     const mockFetch = makeAuthFetch(200, { data: FORM_RECORD });

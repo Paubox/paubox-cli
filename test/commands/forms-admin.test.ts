@@ -257,6 +257,90 @@ describe('paubox forms stats', () => {
   });
 });
 
+describe('paubox forms stats with the counts added in pb_rforms v1.22.0', () => {
+  const show = async (extra: Record<string, number>) => {
+    MockFormsApiClient.prototype.getFormStats = jest.fn().mockResolvedValue({ ...STATS_RESPONSE, ...extra });
+    const writeSpy = captureStdout();
+    await createProgram().parseAsync(['node', 'paubox', 'forms', 'stats']);
+    return joined(writeSpy);
+  };
+
+  it('prints the prior week and the completion rate', async () => {
+    const output = await show({
+      submissions_previous_7_days: 4,
+      starts_last_7_days: 100,
+      completions_last_7_days: 87,
+    });
+    expect(output).toContain('Submissions (prior 7d):  4');
+    expect(output).toContain('Completion rate (7d):    87% (87 of 100 starts)');
+  });
+
+  it('prints neither for an API that does not send them', async () => {
+    const output = await show({});
+    expect(output).not.toMatch(/prior|Completion|undefined/);
+  });
+
+  it('gives no rate when nobody started', async () => {
+    expect(await show({ starts_last_7_days: 0, completions_last_7_days: 0 })).toContain('no starts counted');
+  });
+});
+
+describe('paubox forms analytics', () => {
+  const day = (date: string, start_count: number, completion_count: number, submission_count: number) => ({
+    day: date,
+    start_count,
+    completion_count,
+    submission_count,
+  });
+  const ANALYTICS = {
+    from: '2026-12-28',
+    to: '2026-12-30',
+    days: [day('2026-12-28', 40, 37, 37), day('2026-12-29', 0, 0, 0), day('2026-12-30', 20, 15, 16)],
+  };
+  const run = async (...args: string[]) => {
+    const writeSpy = captureStdout();
+    await createProgram().parseAsync(['node', 'paubox', ...args]);
+    return joined(writeSpy);
+  };
+  beforeEach(() => {
+    MockFormsApiClient.prototype.getFormAnalytics = jest.fn().mockResolvedValue(ANALYTICS);
+  });
+
+  it('prints the totals and only the days with activity', async () => {
+    const output = await run('forms', 'analytics', 'form-1');
+    expect(output).toContain('Starts:           60');
+    expect(output).toContain('Completion rate:  87% (52 of 60 starts)');
+    expect(output).toContain('Submissions:      53');
+    expect(output).toMatch(/2026-12-30\s+20\s+15\s+16/);
+    expect(output).not.toContain('2026-12-29');
+    expect(MockFormsApiClient.prototype.getFormAnalytics).toHaveBeenCalledWith('form-1', {});
+  });
+
+  it('passes the dates on', async () => {
+    await run('forms', 'analytics', 'form-1', '--from', '2026-12-28', '--to', '2026-12-30');
+    expect(MockFormsApiClient.prototype.getFormAnalytics).toHaveBeenCalledWith('form-1', {
+      from: '2026-12-28',
+      to: '2026-12-30',
+    });
+  });
+
+  it('refuses a bad date before any request', async () => {
+    await expect(run('forms', 'analytics', 'form-1', '--from', 'yesterday')).rejects.toThrow(ValidationError);
+    expect(MockFormsApiClient.prototype.getFormAnalytics).not.toHaveBeenCalled();
+  });
+
+  it('says so when there is no activity', async () => {
+    MockFormsApiClient.prototype.getFormAnalytics = jest
+      .fn()
+      .mockResolvedValue({ ...ANALYTICS, days: [day('2026-12-29', 0, 0, 0)] });
+    expect(await run('forms', 'analytics', 'form-1')).toContain('No activity in this range.');
+  });
+
+  it('prints the raw response, empty days included, with --json', async () => {
+    expect(JSON.parse(await run('--json', 'forms', 'analytics', 'form-1'))).toEqual(ANALYTICS);
+  });
+});
+
 describe('paubox forms submissions', () => {
   beforeEach(() => {
     MockFormsApiClient.prototype.listSubmissions = jest
