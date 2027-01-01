@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.8.0](https://github.com/Paubox/paubox-cli/compare/paubox-cli-v2.7.0...paubox-cli-v2.8.0) (2027-01-01)
+
+
+### Features
+
+* **forms:** submit to forms that require hCaptcha with the saved key ([#92](https://github.com/Paubox/paubox-cli/issues/92)) ([25b5ab9](https://github.com/Paubox/paubox-cli/commit/25b5ab9e82c68e80b7f227440c6078735ae1c449))
+
 ## [2.7.0](https://github.com/Paubox/paubox-cli/compare/paubox-cli-v2.6.1...paubox-cli-v2.7.0) (2026-12-31)
 
 
