@@ -173,6 +173,59 @@ describe('FormsApiClient.submitForm', () => {
   });
 });
 
+describe('FormsApiClient.submitForm on a form that requires hCaptcha', () => {
+  const payload = { form_data: { name: 'Jane' } };
+  const required = '{"message":"This form needs an hCaptcha check.","code":"captcha_required"}';
+
+  async function submit(answers: [number, string][], loadApiKey?: () => Promise<string | null>) {
+    const mockFetch = jest.fn();
+    for (const [status, body] of answers) mockFetch.mockImplementationOnce(makeFetch(status, body));
+    const client = new FormsApiClient(mockFetch as unknown as typeof fetch);
+    const error = await client.submitForm(FORM_ID, payload, loadApiKey).then(
+      () => null,
+      (err: unknown) => err,
+    );
+    const sent = mockFetch.mock.calls.map(([, init]) => init as { headers: Record<string, string>; body: string });
+    return { error, keys: sent.map((s) => s.headers.Authorization), bodies: sent.map((s) => JSON.parse(s.body)) };
+  }
+
+  it('sends the same response again with the key', async () => {
+    const { error, keys, bodies } = await submit([[422, required], [201, '']], async () => 'pk_key');
+    expect(error).toBeNull();
+    expect(keys).toEqual([undefined, 'Bearer pk_key']);
+    expect(bodies).toEqual([payload, payload]);
+  });
+
+  it('gives up after a key that cannot access the form, and says what is needed', async () => {
+    const { error, keys } = await submit([[422, required], [422, required]], async () => 'pk_key');
+    expect(keys).toHaveLength(2);
+    expect(error).toMatchObject({
+      statusCode: 422,
+      apiCode: 'captcha_required',
+      suggestion: expect.stringContaining('paubox auth set-forms-key'),
+    });
+  });
+
+  it.each([undefined, async () => null])('does not try again without a key', async (loadApiKey) => {
+    const { error, keys } = await submit([[422, required]], loadApiKey);
+    expect(keys).toEqual([undefined]);
+    expect(error).toMatchObject({ apiCode: 'captcha_required' });
+  });
+
+  it.each<[number, string]>([
+    [201, ''],
+    [404, 'not found'],
+    [422, '{"message":"bad field"}'],
+    [422, '{"message":"x","code":"captcha_failed"}'],
+    [500, 'server error'],
+  ])('never reads the key on %i %s', async (status, body) => {
+    const loadApiKey = jest.fn();
+    const { keys } = await submit([[status, body]], loadApiKey);
+    expect(loadApiKey).not.toHaveBeenCalled();
+    expect(keys).toEqual([undefined]);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Authenticated endpoints
 // ---------------------------------------------------------------------------
